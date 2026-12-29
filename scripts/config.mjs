@@ -11,7 +11,8 @@ export const LAYERS = {
   },
   temporary: {
     url: `${SEASONS}/26`,
-    fields: ['OBJECTID', 'RestrictionID', 'SEASON', 'STARTDATE', 'ENDDATE'],
+    whole: true, // its row IDs are generated (ESRI_OID), so fetch in one request and check the count
+    fields: ['RestrictionID', 'SEASON', 'STARTDATE', 'ENDDATE'],
     minimum: 0,
   },
   bans: {

@@ -51,6 +51,12 @@ test('download is all or nothing', async () => {
   await assert.rejects(fetchLayer('t', LAYER, opts(async () => reply({ error: { message: 'nope' } }))), /nope/);
   await assert.rejects(fetchLayer('t', { ...LAYER, minimum: 3 }, opts(server([]))), /expected 3/);
 });
+test('a layer with generated IDs is checked by count', async () => {
+  const whole = { ...LAYER, fields: ['A'], whole: true };
+  const f = { properties: { A: 1 } };
+  assert.equal((await fetchLayer('t', whole, opts(server([f, f])))).length, 2);
+  await assert.rejects(fetchLayer('t', whole, opts(server([f]))), /1 of 2 records missing/);
+});
 
 const raw = () => ({
   zones: [

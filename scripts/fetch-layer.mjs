@@ -27,9 +27,10 @@ export async function fetchLayer(name, layer, { fetchFn = fetch, retryMs = 2000 
   if (ids.length < layer.minimum) throw new Error(`${name}: only ${ids.length} records, expected ${layer.minimum}+`);
 
   const features = [];
-  for (let i = 0; i < ids.length; i += BATCH) {
+  const step = layer.whole ? Infinity : BATCH;
+  for (let i = 0; i < ids.length; i += step) {
     const page = await query({
-      objectIds: ids.slice(i, i + BATCH).join(','), outFields: layer.fields.join(','), outSR: '4326',
+      ...(layer.whole ? { where: '1=1' } : { objectIds: ids.slice(i, i + BATCH).join(',') }), outFields: layer.fields.join(','), outSR: '4326',
       maxAllowableOffset: String(SERVER_OFFSET), geometryPrecision: '5', f: 'geojson',
     });
     if (!Array.isArray(page.features)) throw new Error(`${name}: response has no features`);
@@ -37,8 +38,8 @@ export async function fetchLayer(name, layer, { fetchFn = fetch, retryMs = 2000 
   }
 
   const got = new Set(features.map((f) => f.properties?.OBJECTID));
-  const missing = ids.filter((id) => !got.has(id));
-  if (missing.length) throw new Error(`${name}: ${missing.length} of ${ids.length} records missing`);
+  const missing = layer.whole ? ids.length - features.length : ids.filter((id) => !got.has(id)).length;
+  if (missing > 0) throw new Error(`${name}: ${missing} of ${ids.length} records missing`);
   for (const field of layer.fields) {
     if (features.length && !(field in features[0].properties)) throw new Error(`${name}: field ${field} has gone`);
   }
