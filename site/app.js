@@ -1,4 +1,5 @@
-import { ACTIVITIES, DATA_VERSION, SEASONS, bansFires, bansFireworks, findPlaces, freshness, inForce, lookup, wrapLon } from './logic.js';
+import { compass, landUrl, readLand, readWeather, weatherUrl } from './conditions.js';
+import { ACTIVITIES, contains, DATA_VERSION, SEASONS, bansFires, bansFireworks, findPlaces, freshness, inForce, lookup, wrapLon } from './logic.js';
 
 const { L, topojson } = window;
 const $ = (s) => document.querySelector(s);
@@ -24,6 +25,8 @@ const map = L.map('map', { preferCanvas: true, minZoom: 4, maxZoom: 16, zoomSnap
 map.attributionControl.setPrefix('').addAttribution('Fire and Emergency New Zealand, Department of Conservation');
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { minZoom: 10, maxZoom: 19,
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
+map.createPane('reserves').style.zIndex = 450; // above the areas, below town names
+map.getPane('reserves').style.pointerEvents = 'none';
 const towns = L.layerGroup().addTo(map);
 const pin = L.circleMarker([0, 0], { radius: 9, color: '#fff', weight: 3, fillColor: '#10191e', fillOpacity: 1, interactive: false });
 
@@ -129,6 +132,78 @@ function banner(title, detail, colour) {
   return n;
 }
 
+const memo = new Map();
+function remember(key, minutes, make) { // one request per spot, and none repeated while fresh
+  const hit = memo.get(key);
+  if (hit && Date.now() - hit.at < minutes * 60_000) return hit.value;
+  const value = make().catch((err) => { memo.delete(key); throw err; });
+  memo.set(key, { at: Date.now(), value });
+  return value;
+}
+const json = async (url) => {
+  const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+};
+const reserves = () => remember('reserves', 720, async () => {
+  const t = await json('data/conservation.json');
+  return topojson.feature(t, t.objects.areas).features;
+});
+
+async function drawConditions() {
+  const box = $('#conditions');
+  const spot = picked;
+  box.hidden = !spot;
+  if (!spot) return;
+  const rows = el('dl');
+  const place = `${spot.lat.toFixed(3)},${spot.lon.toFixed(3)}`;
+  const slot = (label) => { const dd = el('dd', { textContent: 'Loading' }); rows.append(el('dt', { textContent: label }), dd); return dd; };
+  const [wind, next, air, rain, cover, land] = ['Wind', 'Next 12 hours', 'Air', 'Rain', 'Vegetation', 'Conservation land'].map(slot);
+  const note = el('p', { className: 'quiet' });
+  box.replaceChildren(el('h2', { textContent: 'Conditions here' }), rows, note,
+    el('p', {}, el('a', { href: 'https://fireweather.earthsciences.nz/nationalmaps', target: '_blank', rel: 'noopener', textContent: "See FENZ's official fire danger ratings" })),
+    el('p', { className: 'quiet', textContent: 'General information, not a fire risk rating. If you see a fire, call 111.' }));
+  const still = () => picked === spot;
+  const hour = (t) => new Date(t).toLocaleTimeString('en-NZ', { timeZone: 'Pacific/Auckland', hour: 'numeric' });
+  const mm = (v) => (v == null ? 'unknown' : v < 0.1 ? 'none' : `${v < 10 ? v.toFixed(1) : Math.round(v)} mm`);
+
+  remember(`w${place}`, 10, () => json(weatherUrl(spot.lat, spot.lon))).then((reply) => {
+    if (!still()) return;
+    const w = readWeather(reply, Date.now());
+    const arrow = el('span', { className: 'arrow', textContent: '\u2191', ariaHidden: 'true' });
+    arrow.style.transform = `rotate(${w.from + 180}deg)`; // points where the wind is going
+    wind.replaceChildren(arrow, `${Math.round(w.wind)} km/h from the ${compass(w.from)}, blowing ${compass(w.from + 180)}. Gusts ${Math.round(w.gust)} km/h.`);
+    next.textContent = (w.shift ? `Wind turns to come from the ${compass(w.shift.from)} about ${hour(w.shift.t)}. ` : 'No big wind change forecast. ')
+      + (w.peak ? `Strongest gusts ${Math.round(w.peak.gust)} km/h about ${hour(w.peak.t)}.` : '');
+    air.textContent = `${Math.round(w.temperature)}\u00b0C, ${Math.round(w.humidity)}% humidity`;
+    rain.textContent = `${mm(w.rain24)} in 24 hours, ${mm(w.rain7)} in 7 days`;
+    note.textContent = `Weather is a computer model for ${when(w.time)}, not a local reading. Hills and coasts can differ a lot.`;
+  }).catch(() => { if (still()) for (const d of [wind, next, air, rain]) d.textContent = 'Unavailable'; });
+
+  remember(`l${spot.lat.toFixed(5)},${spot.lon.toFixed(5)}`, 720, () => json(landUrl(spot.lat, spot.lon))).then((reply) => {
+    if (!still()) return;
+    const found = readLand(reply);
+    cover.textContent = !found ? 'Not mapped here' : `${found[0]} (2020 map).${found[1] ? ` Look at FENZ's ${found[1]} rating.` : ''}`;
+  }).catch(() => { if (still()) cover.textContent = 'Unavailable'; });
+
+  reserves().then((features) => {
+    if (still()) land.textContent = features.some((f) => contains(f.geometry, [spot.lon, spot.lat])) ? 'Yes, managed by DOC' : 'No, or too small to show';
+  }).catch(() => { if (still()) land.textContent = 'Unavailable'; });
+}
+
+let reserveLayer = null;
+$('#reserves').addEventListener('change', async (e) => {
+  reserveLayer?.remove();
+  reserveLayer = null;
+  if (!e.target.checked) return;
+  try {
+    const features = await reserves();
+    if (!e.target.checked) return;
+    reserveLayer = L.geoJSON({ type: 'FeatureCollection', features }, { interactive: false, renderer: L.canvas({ pane: 'reserves' }),
+      style: { color: '#0b3d2e', weight: 1.2, fillColor: '#0b3d2e', fillOpacity: 0.25 } }).addTo(map);
+  } catch { e.target.checked = false; $('#message').textContent = "Couldn't load conservation land."; }
+});
+
 function drawResult() {
   const box = $('#result');
   box.hidden = !picked || !layers;
@@ -205,6 +280,7 @@ function pick(lat, lon, label, zoom) {
   if (zoom) map.setView([lat, picked.lon], Math.max(map.getZoom(), zoom));
   $('#message').textContent = '';
   drawResult();
+  drawConditions();
   if (layers) $('#result').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 
@@ -244,6 +320,7 @@ $('#search').addEventListener('submit', async (e) => {
   picked = null; // never leave the last place's answer under a new search
   pin.remove();
   drawResult();
+  drawConditions();
   try {
     places ??= await fetch('data/places.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
     const found = findPlaces(places ?? [], q);
@@ -274,5 +351,5 @@ load();
 setInterval(load, 5 * 60_000);
 // Age and start/end times move on even when the data doesn't.
 setInterval(() => { if (data) { const was = state; drawFreshness(); if (was !== state) render(); } }, 60_000);
-setInterval(render, 15 * 60_000);
+setInterval(() => { render(); drawConditions(); }, 15 * 60_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); load(); } });

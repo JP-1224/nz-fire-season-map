@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { feature } from 'topojson-client';
 import { findPlaces, freshness, inForce, lookup } from '../site/logic.js';
+import { compass, landUrl, readLand, readWeather, turn } from '../site/conditions.js';
 import { fetchLayer } from '../scripts/fetch-layer.mjs';
 import { build, prepareConservation, preparePlaces, statusLog } from '../scripts/build.mjs';
 
@@ -126,4 +127,27 @@ test('place search handles macrons, qualifiers, duplicates and towns', async () 
   assert.deepEqual(['pukekohe', 'Pukekohe, Auckland', 'taupo', 'glenbrook', 'Glenbrook, Mackenzie', 'Hamilton', '12 Main St', ''].map(n), [1, 1, 1, 2, 1, 1, 0, 0]);
   const [, , lat, lon] = findPlaces(places, 'pukekohe')[0];
   assert.ok(lat > -37.2 && lat < -37.1 && lon > 174.9 && lon < 175);
+});
+
+test('weather is summarised, wind direction flips correctly, and gaps are not called zero rain', () => {
+  const now = 1_800_000_000_000, H = 3_600_000;
+  const time = Array.from({ length: 200 }, (_, i) => (now - 175 * H + i * H) / 1000);
+  const reply = { current: { time: now / 1000, temperature_2m: 25, relative_humidity_2m: 30, wind_speed_10m: 30, wind_direction_10m: 315, wind_gusts_10m: 50 },
+    hourly: { time, precipitation: time.map(() => 0.5), wind_speed_10m: time.map(() => 30), wind_gusts_10m: time.map(() => 50),
+      wind_direction_10m: time.map((t) => (t * 1000 >= now + 4 * H ? 200 : 315)) } };
+  const w = readWeather(reply, now);
+  assert.deepEqual([compass(w.from), compass(w.from + 180), compass(350), compass(-10)], ['northwest', 'southeast', 'north', 'north']);
+  assert.deepEqual([w.rain24, w.rain7, (w.shift.t - now) / H], [12, 84, 4]);
+  assert.equal(turn(350, 10), 20);
+  reply.hourly.precipitation[170] = null;
+  assert.equal(readWeather(reply, now).rain24, null);
+  delete reply.current.wind_speed_10m;
+  assert.throws(() => readWeather(reply, now));
+});
+test('land use codes map to plain words', () => {
+  const r = (v) => readLand({ features: v ? [{ attributes: { LUCID_2020: v } }] : [] });
+  assert.equal(r('75 - Grassland - High producing')[0], 'Pasture');
+  assert.equal(r(null), null);
+  assert.throws(() => readLand({ error: {} }));
+  assert.ok(new URL(landUrl(-44, 183.5)).searchParams.get('geometry').startsWith('-176.5'));
 });

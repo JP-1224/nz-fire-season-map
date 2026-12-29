@@ -1,7 +1,7 @@
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { LAYERS } from './config.mjs';
 import { fetchLayer } from './fetch-layer.mjs';
-import { build, statusLog } from './build.mjs';
+import { build, statusLog, toTopology } from './build.mjs';
 
 const root = new URL('../', import.meta.url);
 const started = Date.now(); // the data is at least this fresh
@@ -17,6 +17,7 @@ const data = await build(raw, started);
 const json = JSON.stringify(data);
 await mkdir(new URL('site/data/', root), { recursive: true });
 await writeFile(new URL('site/data/data.json', root), json);
+await writeFile(new URL('site/data/conservation.json', root), JSON.stringify(await toTopology(raw.conservation)));
 await copyFile(new URL('cache/places.json', root), new URL('site/data/places.json', root));
 console.log(`Wrote site/data/data.json, ${(json.length / 1e6).toFixed(2)} MB`);
 

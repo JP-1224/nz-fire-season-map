@@ -36,11 +36,15 @@ jobs:
       - if: steps.reference.outputs.cache-hit != 'true'
         run: npm run update:reference
       - run: npm run update
+      - name: Check the services browsers call
+        if: github.event_name != 'schedule'
+        continue-on-error: true
+        run: node scripts/check-services.mjs
       - name: Stamp files so browsers never mix old scripts with new ones
         run: |
           sed -i -E "s/(app\\.js|style\\.css)\"/\\1?v=${GITHUB_SHA::8}\"/" site/index.html
-          sed -i "s#'./logic.js'#'./logic.js?v=${GITHUB_SHA::8}'#" site/app.js
-          grep -q "app.js?v=" site/index.html && grep -q "logic.js?v=" site/app.js
+          sed -i -E "s#'./(logic|conditions).js'#'./\\1.js?v=${GITHUB_SHA::8}'#" site/app.js
+          grep -q "app.js?v=" site/index.html && grep -q "conditions.js?v=" site/app.js && grep -q "logic.js?v=" site/app.js
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }
       - uses: actions/deploy-pages@v4

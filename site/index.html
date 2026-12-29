@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>NZ Fire Season Map</title>
 <meta name="description" content="New Zealand's fire season status and firework bans at a glance. Unofficial, using Fire and Emergency New Zealand's public data.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://nominatim.openstreetmap.org; style-src 'self' 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://nominatim.openstreetmap.org https://api.open-meteo.com https://arcgis.mfe.govt.nz; style-src 'self' 'unsafe-inline'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="vendor/leaflet.css">
@@ -35,9 +35,12 @@
     </form>
     <p id="message" role="status" class="quiet"></p>
     <article id="result" aria-live="polite" tabindex="-1" hidden></article>
+    <section id="conditions" aria-live="polite" hidden></section>
+    <label id="overlay"><input type="checkbox" id="reserves"> Outline conservation land</label>
     <details id="list"><summary>All areas</summary><div></div></details>
     <footer class="quiet">
-      <p>Unofficial. Data from Fire and Emergency New Zealand and the Department of Conservation. Before you light anything, check
+      <p>Unofficial. Data from Fire and Emergency New Zealand and the Department of Conservation, weather from
+      <a href="https://open-meteo.com/">Open-Meteo</a>, vegetation from the Ministry for the Environment. Before you light anything, check
       <a href="https://www.checkitsalright.nz/">checkitsalright.nz</a>. Small reserves and riverside strips
       may be missing, fireworks on conservation land need a permit, and councils and landowners can have extra rules.</p>
     </footer>

@@ -63,3 +63,11 @@ summary { min-height: 36px; cursor: pointer; font-weight: 600; align-content: ce
 #result .status + .status { border-top: 1px solid rgb(255 255 255 / .55); }
 @media (min-width: 761px) { #search { grid-template-columns: 1fr 1fr; } #search input { grid-column: 1 / -1; } }
 .choice { display: block; width: 100%; margin-top: 6px; text-align: left; color: var(--ink); }
+#conditions { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px 4px; margin: 0 0 16px; }
+#conditions dl { margin: 8px 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; }
+#conditions dt { color: var(--quiet); font-size: .875rem; line-height: 1.6; max-width: 7em; }
+#conditions dd { margin: 0; }
+.arrow { display: inline-block; font-weight: 700; margin-right: 6px; }
+#overlay { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+#overlay input { width: 20px; height: 20px; min-height: 0; accent-color: #2f7fb5; }
+@media (max-width: 760px) { #conditions { order: 7; margin: 0 16px 12px; } #overlay { order: 7; } }

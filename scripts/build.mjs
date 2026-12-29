@@ -39,7 +39,7 @@ async function run(features, commands, out, extra = {}) {
 const simplify = async (features) => (await run(features,
   `snap -simplify interval=${SIMPLIFY_METRES} keep-shapes`, 'out.json format=geojson precision=0.00001')).features;
 
-async function toTopology(simple) {
+export async function toTopology(simple) {
   const shifted = simple.map((f) => ({ ...f,
     geometry: { ...f.geometry, coordinates: shift(f.geometry.coordinates) } }));
   return run(shifted, '-rename-layers areas', 'out.json format=topojson quantization=200000');
