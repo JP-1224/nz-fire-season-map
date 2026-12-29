@@ -24,6 +24,15 @@ export const LAYERS = {
   },
 };
 
+// DOC's public conservation land is in a restricted fire season all year, and FENZ's zones don't include that.
+export const CONSERVATION = {
+  url: 'https://services1.arcgis.com/3JjYDyG3oajxU6HO/arcgis/rest/services/DOC_Public_Conservation_Land/FeatureServer/0',
+  fields: ['OBJECTID'],
+  minimum: 5000,
+  batch: 100,
+  offset: 0.0003,
+};
+
 export const BATCH = 10;              // features per request
 export const SERVER_OFFSET = 0.0001;  // degrees, about 10 m: trims the download
 export const SIMPLIFY_METRES = 60;    // final boundary simplification

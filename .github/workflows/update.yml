@@ -25,6 +25,16 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm test
+      - id: week
+        run: echo "id=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: conservation
+        with:
+          path: cache
+          key: conservation-v1-${{ steps.week.outputs.id }}
+          restore-keys: conservation-v1-
+      - if: steps.conservation.outputs.cache-hit != 'true'
+        run: npm run update:conservation
       - run: npm run update
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }

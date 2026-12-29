@@ -26,20 +26,43 @@ const shape = {
     unstated: Object.keys(ACTIVITIES).filter((k) => p[k] !== 0 && p[k] !== 1) }),
 };
 
-async function run(features, commands, out) {
-  const input = { 'in.json': JSON.stringify({ type: 'FeatureCollection', features }) };
+const collection = (features) => JSON.stringify({ type: 'FeatureCollection', features });
+
+async function run(features, commands, out, extra = {}) {
+  const input = { 'in.json': collection(features), ...extra };
   const result = await mapshaper.applyCommands(`-i in.json ${commands} -o ${out}`, input);
   return JSON.parse(Object.values(result)[0]);
 }
 
 // Simplify and measure before shifting: mapshaper only treats coordinates as degrees,
 // and the interval as metres, while longitudes are within 180.
-async function toTopology(features) {
-  const simple = await run(features, `snap -simplify interval=${SIMPLIFY_METRES} keep-shapes`,
-    'out.json format=geojson precision=0.00001');
-  const shifted = simple.features.map((f) => ({ ...f,
+const simplify = async (features) => (await run(features,
+  `snap -simplify interval=${SIMPLIFY_METRES} keep-shapes`, 'out.json format=geojson precision=0.00001')).features;
+
+async function toTopology(simple) {
+  const shifted = simple.map((f) => ({ ...f,
     geometry: { ...f.geometry, coordinates: shift(f.geometry.coordinates) } }));
   return run(shifted, '-rename-layers areas', 'out.json format=topojson quantization=200000');
+}
+
+/** Merges DOC's thousands of overlapping parcels and drops specks. Slow, so it runs weekly. */
+export async function prepareConservation(features) {
+  const usable = features.filter((f) => f.geometry?.coordinates?.length)
+    .map((f) => ({ type: 'Feature', properties: {}, geometry: f.geometry }));
+  const merged = await run(usable, 'snap -dissolve2 -simplify interval=100 -explode -filter "this.area > 50000"',
+    'out.json format=geojson precision=0.0001');
+  return (merged.features ?? merged.geometries.map((geometry) => ({ type: 'Feature', geometry })))
+    .map((f) => ({ type: 'Feature', properties: {}, geometry: f.geometry }));
+}
+
+/** Conservation land that would otherwise show as Open. */
+async function conservationInOpenZones(conservation, zones) {
+  const open = zones.filter((f) => f.properties.season === 'Open');
+  if (!conservation.length || !open.length) return [];
+  const cut = await run(conservation, '-clip open.json -explode -filter "this.area > 50000"',
+    'out.json format=geojson precision=0.00001', { 'open.json': collection(open) });
+  return (cut.features ?? cut.geometries.map((geometry) => ({ geometry })))
+    .map((f) => ({ type: 'Feature', properties: { season: 'Restricted' }, geometry: f.geometry }));
 }
 
 async function landArea(features) {
@@ -51,6 +74,7 @@ async function landArea(features) {
 export async function build(raw, now = Date.now()) {
   const out = { version: 1, generatedAt: now, unmapped: [] };
   const clean = {};
+  const simple = {};
   for (const [name, convert] of Object.entries(shape)) {
     const active = name === 'bans' ? raw.bans.filter((f) => f.properties.Section52 === 1) : raw[name];
     clean[name] = [];
@@ -60,8 +84,11 @@ export async function build(raw, now = Date.now()) {
       clean[name].push({ type: 'Feature', properties,
         geometry: { type: f.geometry.type, coordinates: f.geometry.coordinates } });
     }
-    out[name] = clean[name].length ? await toTopology(clean[name]) : null;
+    simple[name] = clean[name].length ? await simplify(clean[name]) : [];
+    out[name] = simple[name].length ? await toTopology(simple[name]) : null;
   }
+  const reserves = await conservationInOpenZones(raw.conservation, simple.zones);
+  out.conservation = reserves.length ? await toTopology(reserves) : null;
   if (out.unmapped.length) console.warn(`${out.unmapped.length} records have no shape`);
 
   const total = await landArea(clean.zones);
@@ -69,6 +96,11 @@ export async function build(raw, now = Date.now()) {
   out.landShare = {};
   for (const s of new Set(clean.zones.map((f) => f.properties.season))) {
     out.landShare[s] = await share(clean.zones.filter((f) => f.properties.season === s));
+  }
+  const reserved = await share(reserves);
+  if (reserved) {
+    out.landShare.Open = Math.max(0, out.landShare.Open - reserved);
+    out.landShare.Restricted = (out.landShare.Restricted ?? 0) + reserved;
   }
   return out;
 }

@@ -25,6 +25,8 @@ deploys a static page. Visitors never query FENZ directly.
 | Temporary Zone Status | Short-term zones, shown only between their dates |
 | Section 52 bans | Firework bans and extra fire bans |
 
+Public conservation land comes from the Department of Conservation (DOC) and is refreshed weekly.
+
 Service addresses and requested fields are in `scripts/config.mjs`.
 
 ## When things go wrong
@@ -38,7 +40,9 @@ GitHub can delay scheduled runs, so a change that takes effect at 8am may take a
 
 ## Limits
 
-- Conservation land rules, council bylaws and the daily fire danger level aren't included.
+- Conservation land is restricted all year, so it's shown as Restricted inside open zones. Pieces under 5 ha and
+  narrow riverside strips are dropped.
+- Council bylaws and the daily fire danger level aren't included.
 - FENZ sometimes leaves a ban listed after the dates in its own note. The map shows the ban and quotes the note.
 - Boundaries are approximate. The page warns when a spot is within about 300 m of a different status.
 
@@ -52,17 +56,19 @@ Needs Node 20 or later.
 npm ci
 npm test
 npm run demo     # made-up data, labelled DEMO on the page
-npm run update   # real data from FENZ
+npm run update:conservation   # DOC land, needed once before the next command
+npm run update                # real data from FENZ
 npm run serve
 ```
 
-To host it elsewhere, run `npm run update` from cron and serve the `site` folder.
+To host it elsewhere, run `npm run update:conservation` weekly and `npm run update` every 30 minutes from cron and serve the `site` folder.
 
 ## Data and licences
 
 - Code: MIT.
 - Section 52 bans: © Fire and Emergency New Zealand, listed as CC BY-NC 4.0 (non-commercial).
 - Fire seasons: © Fire and Emergency New Zealand. The layer states no licence, so confirm reuse with FENZ.
+- Conservation land: Crown Copyright: Department of Conservation Te Papa Atawhai 2026, CC BY 4.0.
 - Street map and address search: © OpenStreetMap contributors (ODbL). Searches are sent to OpenStreetMap's Nominatim.
 - Leaflet (BSD-2-Clause) and topojson-client (ISC) are in `site/vendor`.
 

@@ -27,11 +27,11 @@ export async function fetchLayer(name, layer, { fetchFn = fetch, retryMs = 2000 
   if (ids.length < layer.minimum) throw new Error(`${name}: only ${ids.length} records, expected ${layer.minimum}+`);
 
   const features = [];
-  const step = layer.whole ? Infinity : BATCH;
+  const step = layer.whole ? Infinity : layer.batch ?? BATCH;
   for (let i = 0; i < ids.length; i += step) {
     const page = await query({
-      ...(layer.whole ? { where: '1=1' } : { objectIds: ids.slice(i, i + BATCH).join(',') }), outFields: layer.fields.join(','), outSR: '4326',
-      maxAllowableOffset: String(SERVER_OFFSET), geometryPrecision: '5', f: 'geojson',
+      ...(layer.whole ? { where: '1=1' } : { objectIds: ids.slice(i, i + step).join(',') }), outFields: layer.fields.join(','), outSR: '4326',
+      maxAllowableOffset: String(layer.offset ?? SERVER_OFFSET), geometryPrecision: '5', f: 'geojson',
     });
     if (!Array.isArray(page.features)) throw new Error(`${name}: response has no features`);
     features.push(...page.features);

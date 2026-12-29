@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { feature } from 'topojson-client';
 import { freshness, inForce, lookup } from '../site/logic.js';
 import { fetchLayer } from '../scripts/fetch-layer.mjs';
-import { build, statusLog } from '../scripts/build.mjs';
+import { build, prepareConservation, statusLog } from '../scripts/build.mjs';
 
 const box = (x, y, w = 1) => ({ type: 'Polygon', coordinates: [[[x, y], [x, y + w], [x + w, y + w], [x + w, y], [x, y]]] });
 const ban = (properties, geometry) => ({ properties: { name: 'b', banned: [], ...properties }, geometry });
 const NOW = 1_000_000;
-const layers = (extra = {}) => ({ temporary: [], bans: [],
+const layers = (extra = {}) => ({ temporary: [], bans: [], conservation: [],
   zones: [{ properties: { season: 'Open' }, geometry: box(174, -38) }, { properties: { season: 'Prohibited' }, geometry: box(175, -38) }], ...extra });
 
 test('a point gets its zone, and the sea gets nothing', () => {
@@ -64,6 +64,7 @@ const raw = () => ({
     { type: 'Feature', properties: { Zone_: 'Chathams', District: 'D', SEASON: 'Mystery' }, geometry: box(-177, -44) },
   ],
   temporary: [],
+  conservation: [],
   bans: [
     { type: 'Feature', properties: { Section52: 1, ZoneName: 'B', Fireworks: 0, Bonfire: 1, Comment: '<p>Hi&nbsp;there</p>' }, geometry: box(174, -38) },
     { type: 'Feature', properties: { Section52: 1, ZoneName: 'No shape', Fireworks: 0 }, geometry: null },
@@ -99,4 +100,19 @@ test('simplification is in metres even with the Chathams present', async () => {
   const d = await build(r, NOW);
   const points = feature(d.zones, d.zones.objects.areas).features[0].geometry.coordinates[0];
   assert.ok(points.length > 20 && points.length < 400, `${points.length} points`);
+});
+
+test('conservation land turns open land restricted, and never softens a prohibited zone', async () => {
+  const r = raw();
+  r.zones[1] = { type: 'Feature', properties: { Zone_: 'P', District: 'D', SEASON: 'Prohibited' }, geometry: box(175, -38) };
+  // Two overlapping parcels across the boundary between the open and prohibited zones
+  r.conservation = await prepareConservation([box(174.5, -37.8, 0.6), box(174.6, -37.7, 0.6)]
+    .map((geometry) => ({ type: 'Feature', properties: { OBJECTID: 1 }, geometry })));
+  const d = await build(r, NOW);
+  const areas = (t) => (t ? feature(t, t.objects.areas).features : []);
+  const built = { zones: areas(d.zones), temporary: [], bans: [], conservation: areas(d.conservation) };
+  const season = (lon) => lookup(built, -37.5, lon, NOW).season;
+  assert.deepEqual([174.2, 174.8, 175.05].map(season), ['Open', 'Restricted', 'Prohibited']);
+  const { Open, Restricted, Prohibited } = d.landShare;
+  assert.ok(Restricted > 5 && Math.abs(Open + Restricted + Prohibited - 100) < 0.5, JSON.stringify(d.landShare));
 });

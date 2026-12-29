@@ -21,7 +21,7 @@ const zones = land.map((f, i) => ({ ...f, properties: { Zone_: `Demo zone ${i + 
 const allowed = { Bonfire: 1, Campfire: 1, Cultural_Cooking_Fire: 1, Pizza_Ovens: 1, Fire_Pits: 1, Gas_BBQ: 1, Charcoal_BBQ: 1, Incinerators: 1, Fire_Land_Management: 1, Hot_Works: 1, Machinery: 1, Vehicles: 1, Fireworks: 1 };
 const bans = land.filter((f) => f.properties.x >= 172 && f.properties.y < -40).map((f, i) => ({ ...f, properties: { ...allowed, Section52: 1, Fireworks: 0, Bonfire: i ? 1 : 0, ZoneName: `Demo ban ${i + 1}`, Comment: 'Demo note: fireworks are banned in this made-up area.' } }));
 bans.push({ ...land.find((f) => f.properties.x === 169 && f.properties.y === -45), properties: { ...allowed, Section52: 1, Campfire: 0, Bonfire: 0, ZoneName: 'Demo fire ban', Comment: 'Demo note.' } });
-const data = { ...(await build({ zones, temporary: [], bans })), demo: true };
+const data = { ...(await build({ zones, temporary: [], bans, conservation: [] })), demo: true };
 await mkdir(new URL('../site/data/', import.meta.url), { recursive: true });
 await writeFile(new URL('../site/data/data.json', import.meta.url), JSON.stringify(data));
 console.log(`Demo data: ${zones.length} zones, ${bans.length} bans`);

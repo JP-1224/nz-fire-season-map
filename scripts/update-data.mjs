@@ -10,12 +10,16 @@ for (const [name, layer] of Object.entries(LAYERS)) {
   raw[name] = await fetchLayer(name, layer); // any failure stops here, leaving the last good site up
   console.log(`${name}: ${raw[name].length} records`);
 }
+// Saved by update-conservation.mjs. Without it, conservation land would wrongly show as Open, so stop.
+raw.conservation = JSON.parse(await readFile(new URL('cache/conservation.json', root), 'utf8'));
+if (!raw.conservation.length) throw new Error('conservation land is empty');
 const data = await build(raw, started);
 const json = JSON.stringify(data);
 await mkdir(new URL('site/data/', root), { recursive: true });
 await writeFile(new URL('site/data/data.json', root), json);
 console.log(`Wrote site/data/data.json, ${(json.length / 1e6).toFixed(2)} MB`);
 
+console.log('Land share', JSON.stringify(data.landShare));
 const logFile = new URL('status-log.json', root);
 const previous = await readFile(logFile, 'utf8').then(JSON.parse, () => null);
 const log = statusLog(data, previous, started);

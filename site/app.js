@@ -20,7 +20,7 @@ let mode = location.hash === '#fireworks' ? 'fireworks' : 'season';
 let data = null, layers = null, state = 'stale', picked = null, drawn = [];
 
 const map = L.map('map', { preferCanvas: true, minZoom: 4, maxZoom: 16, zoomSnap: 0.25 }).fitBounds(NZ);
-map.attributionControl.setPrefix('').addAttribution('Fire and Emergency New Zealand');
+map.attributionControl.setPrefix('').addAttribution('Fire and Emergency New Zealand, Department of Conservation');
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { minZoom: 10, maxZoom: 19,
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
 const towns = L.layerGroup().addTo(map);
@@ -55,6 +55,7 @@ function drawAreas() {
   if (mode === 'season') {
     add(layers.zones, seasonStyle);
     if (!stale()) {
+      add(layers.conservation, (p) => ({ ...seasonStyle(p), stroke: false }));
       add(active(layers.temporary), seasonStyle);
       add(active(layers.bans).filter((f) => bansFires(f.properties)), () => ({ fillColor: BAN, color: '#fff', weight: 2, dashArray: '5 4' }));
     }
@@ -109,6 +110,7 @@ function drawList() {
     for (const { properties: p } of layers.zones) put(p.district ?? 'Other', [p.name, SEASONS[p.season]]);
     for (const { properties: p } of active(layers.temporary)) put('Temporary zones', [p.name, SEASONS[p.season]]);
     for (const { properties: p } of active(layers.bans)) if (bansFires(p)) put('Extra fire bans', [p.name, { colour: BAN, label: 'Some fires banned' }]);
+    if (layers.conservation.length) put('Conservation land', ['Inside open zones', SEASONS.Restricted]);
   } else {
     for (const { properties: p } of active(layers.bans)) if (bansFireworks(p)) put(p.district ?? 'Other', [p.name, { colour: BAN, label: 'Banned' }]);
   }
@@ -146,6 +148,7 @@ function drawResult() {
       : banner('No FENZ fireworks ban listed', 'Your council or landowner may still ban them.', QUIET_BANNER);
     box.append(...(mode === 'season' ? [fire, works] : [works, fire]), body);
     if (r.nearEdge) body.append(el('p', {}, el('b', { textContent: 'Close to a boundary. ' }), 'The rules change within about 300 m, so check the exact address with FENZ.'));
+    if (r.conservation) body.append(el('p', {}, el('b', { textContent: 'Conservation land. ' }), 'The zone around it is open, but conservation land is restricted all year.'));
     const seen = new Set();
     for (const b of r.bans) {
       const banned = b.banned.map((k) => ACTIVITIES[k]).join(', ');
@@ -187,7 +190,7 @@ async function load() {
     const next = await res.json();
     if (data && next.generatedAt === data.generatedAt) return;
     const features = (t) => (t ? topojson.feature(t, t.objects.areas).features : []);
-    layers = { zones: features(next.zones), temporary: features(next.temporary), bans: features(next.bans) };
+    layers = { zones: features(next.zones), temporary: features(next.temporary), bans: features(next.bans), conservation: features(next.conservation) };
     data = next;
   } catch (err) { console.error(err); } // keep what we have; the age check deals with it
   render();

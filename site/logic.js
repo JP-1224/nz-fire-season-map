@@ -52,11 +52,12 @@ export const wrapLon = (lon) => (lon < 0 ? lon + 360 : lon); // the Chathams
 function at(layers, pt, now) {
   const hits = (list) => list.filter((f) => contains(f.geometry, pt)).map((f) => f.properties);
   const zones = hits(layers.zones);
+  const reserve = hits(layers.conservation);
   const temporary = hits(layers.temporary).filter((p) => inForce(p, now));
   const bans = hits(layers.bans).filter((p) => inForce(p, now));
   return {
-    zones, temporary, bans,
-    season: strictest([...zones, ...temporary].map((p) => p.season)),
+    zones, temporary, bans, conservation: reserve.length > 0,
+    season: strictest([...zones, ...reserve, ...temporary].map((p) => p.season)),
     fireBan: bans.some(bansFires),
     fireworksBan: bans.some(bansFireworks),
   };
