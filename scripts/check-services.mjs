@@ -1,12 +1,11 @@
 // Checks that a browser on the live site may read the third-party services, and that replies still parse.
-import { landUrl, readLand, readWeather, weatherUrl } from '../site/conditions.js';
+import { readWeather, weatherUrl } from '../site/conditions.js';
+import { sameAddress } from '../site/logic.js';
 
 const origin = 'https://jp-1224.github.io';
 const checks = {
   weather: [weatherUrl(-37.2, 174.9), (b) => readWeather(b, Date.now())],
-  land: [landUrl(-37.2, 174.9), readLand],
-  forest: [landUrl(-38.6, 176.6), readLand],
-  address: ['https://nominatim.openstreetmap.org/search?q=1+Queen+Street+Auckland&countrycodes=nz&format=jsonv2&limit=1', (b) => b[0]?.display_name],
+  address: ['https://nominatim.openstreetmap.org/search?q=1+Queen+Street+Auckland&countrycodes=nz&format=jsonv2&limit=10', (b) => b.find((h) => sameAddress('1 Queen Street Auckland', h.display_name))?.display_name ?? 'no exact match'],
 };
 let failed = false;
 for (const [name, [url, read]] of Object.entries(checks)) {

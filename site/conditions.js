@@ -1,4 +1,4 @@
-// Weather, vegetation and conservation land for one spot. Facts only: no score, no rating.
+// Weather and conservation land for one spot. Facts only: no score, no rating.
 // FENZ's fire danger ratings can't be republished under its terms, so the page links to them instead.
 
 export const unwrapLon = (lon) => (lon > 180 ? lon - 360 : lon);
@@ -8,11 +8,6 @@ export function weatherUrl(lat, lon) {
   return `https://api.open-meteo.com/v1/forecast?${new URLSearchParams({
     latitude: lat.toFixed(3), longitude: unwrapLon(lon).toFixed(3), current: `temperature_2m,relative_humidity_2m,${wind}`,
     hourly: `precipitation,${wind}`, past_days: '7', forecast_days: '2', timeformat: 'unixtime', timezone: 'Pacific/Auckland' })}`;
-}
-export function landUrl(lat, lon) {
-  return `https://arcgis.mfe.govt.nz/server1/rest/services/Unrestricted/MfE_LUCAS_LUM_NZ_Mainland_2020_v005_feature/FeatureServer/0/query?${new URLSearchParams({
-    geometry: `${unwrapLon(lon).toFixed(5)},${lat.toFixed(5)}`, geometryType: 'esriGeometryPoint', inSR: '4326',
-    spatialRel: 'esriSpatialRelIntersects', outFields: 'LUCID_2020', returnGeometry: 'false', f: 'json' })}`;
 }
 
 const POINTS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
@@ -37,14 +32,4 @@ export function readWeather(reply, now) {
   out.shift = ahead.find((s) => s.wind >= 15 && turn(out.from, s.from) >= 60) ?? null;
   out.peak = ahead.reduce((a, s) => (!a || s.gust > a.gust ? s : a), null);
   return out;
-}
-
-const COVER = { 71: ['Native forest or tall scrub', 'forest or scrub'], 72: ['Planted forest', 'forest'], 73: ['Forest planted or grown since 1990', 'forest'],
-  74: ['Grassland with scrub or trees', 'scrub and grass'], 75: ['Pasture', 'grass'], 76: ['Rough or tussock grassland', 'grass'],
-  77: ['Orchard or vineyard', null], 78: ['Cropland', 'grass'], 79: ['Open water', null], 80: ['Wetland vegetation', 'scrub'],
-  81: ['Built-up area', null], 82: ['Bare or other land', null] };
-/** [description, which FENZ danger rating suits it] or null */
-export function readLand(reply) {
-  if (reply.error || !Array.isArray(reply.features)) throw new Error('land use reply is broken');
-  return COVER[parseInt(reply.features[0]?.attributes.LUCID_2020, 10)] ?? null;
 }

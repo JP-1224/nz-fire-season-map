@@ -5,6 +5,17 @@ export const DATA_VERSION = 2;
 
 export const plainName = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
+const GENERIC = new Set(['street', 'st', 'road', 'rd', 'avenue', 'ave', 'drive', 'dr', 'lane', 'ln', 'place', 'pl', 'crescent', 'cres',
+  'terrace', 'tce', 'highway', 'hwy', 'court', 'ct', 'close', 'cl', 'way', 'parade', 'pde', 'new', 'zealand', 'nz', 'unit', 'flat']);
+/** The address service returns near misses. Every distinctive word typed must appear, and a house number must agree. */
+export function sameAddress(query, found) {
+  const have = plainName(found).split(' ');
+  const words = plainName(query).split(' ').filter((w) => w && !GENERIC.has(w));
+  const number = /^\s*(?:\d+\s*\/\s*)?(\d+)/.exec(query)?.[1];
+  const foundNumber = /^\s*(\d+)/.exec(found)?.[1];
+  return words.filter((w) => !/^\d+[a-z]?$/.test(w)).every((w) => have.includes(w)) && !(number && foundNumber && number !== foundNumber);
+}
+
 /** Exact place-name matches. "Pukekohe" and "Pukekohe, Auckland" both work. */
 export function findPlaces(places, query) {
   const [first, ...rest] = query.split(',').map(plainName).filter((p) => p && p !== 'new zealand' && p !== 'nz');

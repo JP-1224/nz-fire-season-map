@@ -1,5 +1,5 @@
-import { compass, landUrl, readLand, readWeather, weatherUrl } from './conditions.js';
-import { ACTIVITIES, contains, DATA_VERSION, SEASONS, bansFires, bansFireworks, findPlaces, freshness, inForce, lookup, wrapLon } from './logic.js';
+import { compass, readWeather, weatherUrl } from './conditions.js';
+import { ACTIVITIES, contains, DATA_VERSION, SEASONS, bansFires, bansFireworks, findPlaces, freshness, sameAddress, inForce, lookup, wrapLon } from './logic.js';
 
 const { L, topojson } = window;
 const $ = (s) => document.querySelector(s);
@@ -158,7 +158,7 @@ async function drawConditions() {
   const rows = el('dl');
   const place = `${spot.lat.toFixed(3)},${spot.lon.toFixed(3)}`;
   const slot = (label) => { const dd = el('dd', { textContent: 'Loading' }); rows.append(el('dt', { textContent: label }), dd); return dd; };
-  const [wind, next, air, rain, cover, land] = ['Wind', 'Next 12 hours', 'Air', 'Rain', 'Vegetation', 'Conservation land'].map(slot);
+  const [wind, next, air, rain, land] = ['Wind', 'Next 12 hours', 'Air', 'Rain', 'Conservation land'].map(slot);
   const note = el('p', { className: 'quiet' });
   box.replaceChildren(el('h2', { textContent: 'Conditions here' }), rows, note,
     el('p', {}, el('a', { href: 'https://fireweather.earthsciences.nz/nationalmaps', target: '_blank', rel: 'noopener', textContent: "See FENZ's official fire danger ratings" })),
@@ -179,12 +179,6 @@ async function drawConditions() {
     rain.textContent = `${mm(w.rain24)} in 24 hours, ${mm(w.rain7)} in 7 days`;
     note.textContent = `Weather is a computer model for ${when(w.time)}, not a local reading. Hills and coasts can differ a lot.`;
   }).catch(() => { if (still()) for (const d of [wind, next, air, rain]) d.textContent = 'Unavailable'; });
-
-  remember(`l${spot.lat.toFixed(5)},${spot.lon.toFixed(5)}`, 720, () => json(landUrl(spot.lat, spot.lon))).then((reply) => {
-    if (!still()) return;
-    const found = readLand(reply);
-    cover.textContent = !found ? 'Not mapped here' : `${found[0]} (2020 map).${found[1] ? ` Look at FENZ's ${found[1]} rating.` : ''}`;
-  }).catch(() => { if (still()) cover.textContent = 'Unavailable'; });
 
   reserves().then((features) => {
     if (still()) land.textContent = features.some((f) => contains(f.geometry, [spot.lon, spot.lat])) ? 'Yes, managed by DOC' : 'No, or too small to show';
@@ -300,9 +294,9 @@ let places = null;
 const addresses = new Map();
 async function searchAddress(q) { // only on submit, never as you type: OpenStreetMap's usage policy
   if (!addresses.has(q)) {
-    const res = await fetch(`https://nominatim.openstreetmap.org/search?${new URLSearchParams({ q, countrycodes: 'nz', format: 'jsonv2', limit: '1' })}`);
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?${new URLSearchParams({ q, countrycodes: 'nz', format: 'jsonv2', limit: '10' })}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    addresses.set(q, (await res.json())[0] ?? null);
+    addresses.set(q, (await res.json()).find((hit) => sameAddress(q, hit.display_name)) ?? null);
   }
   return addresses.get(q);
 }
@@ -330,8 +324,10 @@ $('#search').addEventListener('submit', async (e) => {
         el('button', { type: 'button', className: 'choice', textContent: p[1] ? `${p[0]}, ${p[1]}` : p[0], onclick: () => pickPlace(p) })));
     } else {
       const hit = await searchAddress(q);
-      if (hit) pick(+hit.lat, +hit.lon, hit.display_name.split(',').slice(0, 3).join(','), 14);
-      else $('#message').textContent = 'No match. Try the suburb or town, or tap the map.';
+      if (hit) {
+        pick(+hit.lat, +hit.lon, hit.display_name.split(',').slice(0, 4).join(','), 14);
+        $('#message').textContent = 'Check this is the right address before relying on it.';
+      } else $('#message').textContent = 'No match for that address. Add the suburb, try just the suburb or town, or tap the map.';
     }
   } catch { $('#message').textContent = 'Street address search is unavailable. Try just the suburb or town, or tap the map.'; }
   button.disabled = false;

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { feature } from 'topojson-client';
-import { findPlaces, freshness, inForce, lookup } from '../site/logic.js';
-import { compass, landUrl, readLand, readWeather, turn } from '../site/conditions.js';
+import { findPlaces, freshness, sameAddress, inForce, lookup } from '../site/logic.js';
+import { compass, readWeather, turn } from '../site/conditions.js';
 import { fetchLayer } from '../scripts/fetch-layer.mjs';
 import { build, prepareConservation, preparePlaces, statusLog } from '../scripts/build.mjs';
 
@@ -144,10 +144,11 @@ test('weather is summarised, wind direction flips correctly, and gaps are not ca
   delete reply.current.wind_speed_10m;
   assert.throws(() => readWeather(reply, now));
 });
-test('land use codes map to plain words', () => {
-  const r = (v) => readLand({ features: v ? [{ attributes: { LUCID_2020: v } }] : [] });
-  assert.equal(r('75 - Grassland - High producing')[0], 'Pasture');
-  assert.equal(r(null), null);
-  assert.throws(() => readLand({ error: {} }));
-  assert.ok(new URL(landUrl(-44, 183.5)).searchParams.get('geometry').startsWith('-176.5'));
+test('address search rejects near misses', () => {
+  const q = '1 Queen Street Auckland';
+  assert.equal(sameAddress(q, '1, Ngātaringa Road, Vauxhall, Devonport, Auckland, 0624, New Zealand / Aotearoa'), false);
+  assert.equal(sameAddress(q, '1, Queen Street, Auckland Central, Auckland, 1010, New Zealand / Aotearoa'), true);
+  assert.equal(sameAddress(q, '10, Queen Street, Auckland Central, Auckland'), false);
+  assert.equal(sameAddress('2/15 Seddon St Pukekohe', '15, Seddon Street, Pukekohe, Auckland'), true);
+  assert.equal(sameAddress('Whangarei Heads Rd', 'Whangārei Heads Road, Parua Bay, Northland'), true);
 });

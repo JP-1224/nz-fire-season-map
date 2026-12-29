@@ -32,7 +32,7 @@ Service addresses and requested fields are in `scripts/config.mjs`.
 
 ## Conditions here
 
-Checking a place also shows wind, forecast wind changes, humidity, recent rain, vegetation and whether it is
+Checking a place also shows wind, forecast wind changes, humidity, recent rain and whether it is
 conservation land. These are read by the visitor's browser when they pick a place. There is deliberately no combined
 score, and it isn't for operational decisions. FENZ's fire danger ratings aren't shown because the
 [Fire Weather site's terms](https://fireweather.earthsciences.nz/terms) don't allow republishing; the page links to them.
@@ -78,7 +78,6 @@ To host it elsewhere, run `npm run update:reference` weekly and `npm run update`
 - Fire seasons: © Fire and Emergency New Zealand. The layer states no licence, so confirm reuse with FENZ.
 - Conservation land: Crown Copyright: Department of Conservation Te Papa Atawhai 2026, CC BY 4.0.
 - Weather: [Open-Meteo](https://open-meteo.com/), CC BY 4.0. Free for non-commercial use, up to 10,000 calls a day.
-- Vegetation: Ministry for the Environment, LUCAS NZ Land Use Map 2020 v005, CC BY 4.0.
 - Place names: Toitū Te Whenua Land Information New Zealand, CC BY 4.0.
 - Street map and street addresses: © OpenStreetMap contributors (ODbL). Address searches go to OpenStreetMap's
   Nominatim, whose [usage policy](https://operations.osmfoundation.org/policies/nominatim/) caps the whole site at one
