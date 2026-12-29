@@ -3,10 +3,11 @@
 
 export const unwrapLon = (lon) => (lon > 180 ? lon - 360 : lon);
 
+// Rounded to about 1 km: plenty for a weather model, and the exact spot stays private.
 export function weatherUrl(lat, lon) {
   const wind = 'wind_speed_10m,wind_direction_10m,wind_gusts_10m';
   return `https://api.open-meteo.com/v1/forecast?${new URLSearchParams({
-    latitude: lat.toFixed(3), longitude: unwrapLon(lon).toFixed(3), current: `temperature_2m,relative_humidity_2m,${wind}`,
+    latitude: lat.toFixed(2), longitude: unwrapLon(lon).toFixed(2), current: `temperature_2m,relative_humidity_2m,${wind}`,
     hourly: `precipitation,${wind}`, past_days: '7', forecast_days: '2', timeformat: 'unixtime', timezone: 'Pacific/Auckland' })}`;
 }
 

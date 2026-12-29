@@ -24,6 +24,33 @@ export function findPlaces(places, query) {
   return [...new Map(hits.map((h) => [`${h[0]}|${h[1]}`, h])).values()];
 }
 
+const angle = (s) => {
+  const m = /^([+-]?)(\d+(?:\.\d+)?)(?:[:°\s]+(\d+(?:\.\d+)?))?(?:[:'′\s]+(\d+(?:\.\d+)?))?[°'"′″\s]*([NSEW]?)$/i.exec(s.trim());
+  if (!m || +(m[3] ?? 0) >= 60 || +(m[4] ?? 0) >= 60) return null;
+  const size = +m[2] + (m[3] ?? 0) / 60 + (m[4] ?? 0) / 3600;
+  return { value: m[1] === '-' || /[SW]/i.test(m[5]) ? -size : size, axis: /[NS]/i.test(m[5]) ? 'lat' : /[EW]/i.test(m[5]) ? 'lon' : null };
+};
+/**
+ * Reads LL(175:15:07.2828,-37:46:49.0800), longitude first, and plain pairs such as "-37.78, 175.25" in either order.
+ * Returns null if the text isn't coordinates, { error } if it is but can't be used, otherwise { lat, lon }.
+ */
+export function readCoordinates(text) {
+  const wrapped = /^\s*LL\s*\(?(.*?)\)?\s*$/i.exec(text);
+  const isLL = wrapped && /^\s*LL\s*[(\d+-]/i.test(text);
+  const body = isLL ? wrapped[1] : text;
+  if (!isLL && !/^[\d\s.,:;+\-°'"′″NSEW]+$/i.test(body)) return null;
+  let parts = body.split(/[,;]/);
+  if (parts.length === 1) parts = body.trim().split(/\s+/);
+  if (parts.length !== 2) return isLL ? { error: true } : null;
+  const [a, b] = parts.map(angle);
+  if (!a || !b) return isLL || parts.every((p) => /\d[:.]\d/.test(p)) ? { error: true } : null;
+  const isLat = (v) => v.axis !== 'lon' && v.value <= -29 && v.value >= -53;
+  const isLon = (v) => v.axis !== 'lat' && ((v.value >= 160 && v.value <= 185) || (v.value >= -180 && v.value <= -175));
+  if (isLon(a) && isLat(b)) return { lat: b.value, lon: a.value };
+  if (isLat(a) && isLon(b) && !isLL) return { lat: a.value, lon: b.value };
+  return { error: true };
+}
+
 export const SEASONS = {
   Prohibited: { rank: 4, colour: '#c5301f', label: 'Prohibited', meaning: 'Total ban on lighting fires in the open. FENZ exempts a few fire types.' },
   'Prohibition in Open Air': { rank: 4, colour: '#c5301f', label: 'Fires prohibited', meaning: 'FENZ has prohibited fires in the open here.' },

@@ -1,5 +1,5 @@
 import { compass, readWeather, weatherUrl } from './conditions.js';
-import { ACTIVITIES, contains, DATA_VERSION, SEASONS, bansFires, bansFireworks, findPlaces, freshness, sameAddress, inForce, lookup, wrapLon } from './logic.js';
+import { ACTIVITIES, contains, DATA_VERSION, SEASONS, bansFires, bansFireworks, findPlaces, freshness, readCoordinates, sameAddress, inForce, lookup, wrapLon } from './logic.js';
 
 const { L, topojson } = window;
 const $ = (s) => document.querySelector(s);
@@ -309,12 +309,19 @@ $('#search').addEventListener('submit', async (e) => {
   e.preventDefault();
   const button = $('#search button');
   const q = $('#q').value.trim();
+  const point = readCoordinates(q); // handled here, so coordinates never go to the address service
   button.disabled = true;
   $('#message').textContent = 'Searching';
   picked = null; // never leave the last place's answer under a new search
   pin.remove();
   drawResult();
   drawConditions();
+  if (point) {
+    if (point.error) $('#message').textContent = "Those coordinates don't look right for New Zealand. Use LL(175:15:07.28,-37:46:49.08) or -37.7803, 175.2520.";
+    else pick(point.lat, point.lon, `${point.lat.toFixed(5)}, ${point.lon.toFixed(5)}`, 14);
+    button.disabled = false;
+    return;
+  }
   try {
     places ??= await fetch('data/places.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
     const found = findPlaces(places ?? [], q);

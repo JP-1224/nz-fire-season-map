@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { feature } from 'topojson-client';
-import { findPlaces, freshness, sameAddress, inForce, lookup } from '../site/logic.js';
+import { findPlaces, freshness, readCoordinates, sameAddress, inForce, lookup } from '../site/logic.js';
 import { compass, readWeather, turn } from '../site/conditions.js';
 import { fetchLayer } from '../scripts/fetch-layer.mjs';
 import { build, prepareConservation, preparePlaces, statusLog } from '../scripts/build.mjs';
@@ -151,4 +151,14 @@ test('address search rejects near misses', () => {
   assert.equal(sameAddress(q, '10, Queen Street, Auckland Central, Auckland'), false);
   assert.equal(sameAddress('2/15 Seddon St Pukekohe', '15, Seddon Street, Pukekohe, Auckland'), true);
   assert.equal(sameAddress('Whangarei Heads Rd', 'Whangārei Heads Road, Parua Bay, Northland'), true);
+});
+
+test('reads dispatch-style and plain coordinates', () => {
+  const near = (t, lat, lon) => { const p = readCoordinates(t); assert.ok(p && Math.abs(p.lat - lat) < 1e-5 && Math.abs(p.lon - lon) < 1e-5, `${t} gave ${JSON.stringify(p)}`); };
+  const [lat, lon] = [-(37 + 46 / 60 + 49.08 / 3600), 175 + 15 / 60 + 7.2828 / 3600];
+  for (const t of ['LL(175:15:07.2828,-37:46:49.0800)', ' ll( 175:15:07.2828 , -37:46:49.0800 ) ', 'LL(175:15:07.2828,-37:46:49.0800', '175:15:07.2828,-37:46:49.0800',
+    `${lat}, ${lon}`, `${lon},${lat}`, `${lat} ${lon}`, `37°46'49.08"S, 175°15'7.2828"E`]) near(t, lat, lon);
+  near('LL(-176:33:00,-43:57:00)', -43.95, -176.55);
+  for (const t of ['LL(175:15:07)', 'LL(-37:46:49.08,175:15:07.28)', 'LL(175:75:07,-37:46:49)', 'LL(0,0)', '51.5, -0.12', 'LL(garbage)']) assert.deepEqual(readCoordinates(t), { error: true }, t);
+  for (const t of ['Pukekohe', '12 Main St', '15 Seddon Street, Pukekohe', 'Llandaff', 'LL Road', '1010']) assert.equal(readCoordinates(t), null, t);
 });

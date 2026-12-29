@@ -16,7 +16,7 @@ will have failed; step 3 fixes it.
 
 ## How it works
 
-Every 30 minutes a GitHub Action downloads three public FENZ layers, simplifies the boundaries to about 60 m and
+Several times an hour a GitHub Action downloads three public FENZ layers, simplifies the boundaries to about 60 m and
 deploys a static page. Visitors never query FENZ directly.
 
 | Layer | Used for |
@@ -29,6 +29,12 @@ Public conservation land comes from the Department of Conservation (DOC) and is 
 the Land Information New Zealand (LINZ) list of suburbs and localities used for place search.
 
 Service addresses and requested fields are in `scripts/config.mjs`.
+
+## Searching
+
+Search takes a suburb or town, a street address, or coordinates: `LL(175:15:07.2828,-37:46:49.0800)` (longitude first) or
+`-37.7803, 175.2520`. Coordinates are read in the browser and never sent to the address service. The weather request uses
+the location rounded to about 1 km, and street map tiles show OpenStreetMap roughly which area is being viewed.
 
 ## Conditions here
 
