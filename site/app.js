@@ -1,4 +1,4 @@
-import { ACTIVITIES, SEASONS, bansFires, bansFireworks, freshness, inForce, lookup, wrapLon } from './logic.js';
+import { ACTIVITIES, DATA_VERSION, SEASONS, bansFires, bansFireworks, findPlaces, freshness, inForce, lookup, wrapLon } from './logic.js';
 
 const { L, topojson } = window;
 const $ = (s) => document.querySelector(s);
@@ -17,6 +17,7 @@ const TOWNS = [['Auckland', -36.85, 174.76], ['Wellington', -41.29, 174.78], ['C
   ['Rotorua', -38.14, 176.25, 8], ['Whanganui', -39.93, 175.05, 8], ['Blenheim', -41.51, 173.95, 8], ['Wānaka', -44.7, 169.13, 8]];
 
 let mode = location.hash === '#fireworks' ? 'fireworks' : 'season';
+let outdated = false;
 let data = null, layers = null, state = 'stale', picked = null, drawn = [];
 
 const map = L.map('map', { preferCanvas: true, minZoom: 4, maxZoom: 16, zoomSnap: 0.25 }).fitBounds(NZ);
@@ -170,7 +171,7 @@ function drawFreshness() {
   const alert = $('#alert');
   state = data ? freshness(data.generatedAt, Date.now()) : 'stale';
   $('#updated').textContent = data ? `Checked with FENZ ${ago(data.generatedAt)}` : 'No data loaded';
-  const text = !data ? 'Fire season data could not be loaded. Check checkitsalright.nz.'
+  const text = outdated ? 'This page is out of date. Close it and open it again in a few minutes.' : !data ? 'Fire season data could not be loaded. Check checkitsalright.nz.'
     : data.demo ? 'DEMO: made-up boundaries and statuses. Do not use.'
     : state === 'stale' ? `Updates have stopped. Last checked ${when(data.generatedAt)}, so statuses are hidden.`
     : state === 'late' ? 'Updates are running late. Recent changes may be missing.' : '';
@@ -188,6 +189,8 @@ async function load() {
     const res = await fetch('data/data.json', { cache: 'no-cache' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const next = await res.json();
+    outdated = next.version !== DATA_VERSION;
+    if (outdated) { data = null; layers = null; throw new Error('page and data versions differ'); }
     if (data && next.generatedAt === data.generatedAt) return;
     const features = (t) => (t ? topojson.feature(t, t.objects.areas).features : []);
     layers = { zones: features(next.zones), temporary: features(next.temporary), bans: features(next.bans), conservation: features(next.conservation) };
@@ -217,19 +220,43 @@ document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('clic
   render();
 }));
 
+let places = null;
+const addresses = new Map();
+async function searchAddress(q) { // only on submit, never as you type: OpenStreetMap's usage policy
+  if (!addresses.has(q)) {
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?${new URLSearchParams({ q, countrycodes: 'nz', format: 'jsonv2', limit: '1' })}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    addresses.set(q, (await res.json())[0] ?? null);
+  }
+  return addresses.get(q);
+}
+function pickPlace([name, area, lat, lon]) {
+  pick(lat, lon, [name, area].filter(Boolean).join(', '), 11);
+  $('#message').textContent = `Showing one spot in ${name}. Other parts can differ, so tap the exact place.`;
+}
+
 $('#search').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const button = e.submitter ?? $('#search button');
+  const button = $('#search button');
+  const q = $('#q').value.trim();
   button.disabled = true;
   $('#message').textContent = 'Searching';
+  picked = null; // never leave the last place's answer under a new search
+  pin.remove();
+  drawResult();
   try {
-    const url = `https://nominatim.openstreetmap.org/search?${new URLSearchParams({ q: $('#q').value, countrycodes: 'nz', format: 'jsonv2', limit: '1' })}`;
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const [hit] = await res.json();
-    if (hit) pick(+hit.lat, +hit.lon, hit.display_name.split(',').slice(0, 3).join(','), 11);
-    else $('#message').textContent = 'No match. Try adding the town, or tap the map.';
-  } catch { $('#message').textContent = 'Search is unavailable. Tap the map instead.'; }
+    places ??= await fetch('data/places.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const found = findPlaces(places ?? [], q);
+    if (found.length === 1) pickPlace(found[0]);
+    else if (found.length) {
+      $('#message').replaceChildren('Which one?', ...found.slice(0, 8).map((p) =>
+        el('button', { type: 'button', className: 'choice', textContent: p[1] ? `${p[0]}, ${p[1]}` : p[0], onclick: () => pickPlace(p) })));
+    } else {
+      const hit = await searchAddress(q);
+      if (hit) pick(+hit.lat, +hit.lon, hit.display_name.split(',').slice(0, 3).join(','), 14);
+      else $('#message').textContent = 'No match. Try the suburb or town, or tap the map.';
+    }
+  } catch { $('#message').textContent = 'Street address search is unavailable. Try just the suburb or town, or tap the map.'; }
   button.disabled = false;
 });
 

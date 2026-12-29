@@ -28,14 +28,19 @@ jobs:
       - id: week
         run: echo "id=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
-        id: conservation
+        id: reference
         with:
           path: cache
-          key: conservation-v1-${{ steps.week.outputs.id }}
-          restore-keys: conservation-v1-
-      - if: steps.conservation.outputs.cache-hit != 'true'
-        run: npm run update:conservation
+          key: reference-v2-${{ steps.week.outputs.id }}
+          restore-keys: reference-v2-
+      - if: steps.reference.outputs.cache-hit != 'true'
+        run: npm run update:reference
       - run: npm run update
+      - name: Stamp files so browsers never mix old scripts with new ones
+        run: |
+          sed -i -E "s/(app\\.js|style\\.css)\"/\\1?v=${GITHUB_SHA::8}\"/" site/index.html
+          sed -i "s#'./logic.js'#'./logic.js?v=${GITHUB_SHA::8}'#" site/app.js
+          grep -q "app.js?v=" site/index.html && grep -q "logic.js?v=" site/app.js
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }
       - uses: actions/deploy-pages@v4

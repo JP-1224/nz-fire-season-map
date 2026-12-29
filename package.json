@@ -10,7 +10,7 @@
   },
   "scripts": {
     "update": "node scripts/update-data.mjs",
-    "update:conservation": "node scripts/update-conservation.mjs",
+    "update:reference": "node scripts/update-reference.mjs",
     "demo": "node test/make-demo.mjs",
     "serve": "npx --yes serve site",
     "test": "node --test test/logic.test.mjs"

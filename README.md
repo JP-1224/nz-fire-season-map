@@ -25,7 +25,8 @@ deploys a static page. Visitors never query FENZ directly.
 | Temporary Zone Status | Short-term zones, shown only between their dates |
 | Section 52 bans | Firework bans and extra fire bans |
 
-Public conservation land comes from the Department of Conservation (DOC) and is refreshed weekly.
+Public conservation land comes from the Department of Conservation (DOC) and is refreshed weekly, as is
+the Land Information New Zealand (LINZ) list of suburbs and localities used for place search.
 
 Service addresses and requested fields are in `scripts/config.mjs`.
 
@@ -56,12 +57,12 @@ Needs Node 20 or later.
 npm ci
 npm test
 npm run demo     # made-up data, labelled DEMO on the page
-npm run update:conservation   # DOC land, needed once before the next command
-npm run update                # real data from FENZ
+npm run update:reference   # DOC land and place names, needed once before the next command
+npm run update             # real data from FENZ
 npm run serve
 ```
 
-To host it elsewhere, run `npm run update:conservation` weekly and `npm run update` every 30 minutes from cron and serve the `site` folder.
+To host it elsewhere, run `npm run update:reference` weekly and `npm run update` every 30 minutes from cron and serve the `site` folder.
 
 ## Data and licences
 
@@ -69,7 +70,10 @@ To host it elsewhere, run `npm run update:conservation` weekly and `npm run upda
 - Section 52 bans: © Fire and Emergency New Zealand, listed as CC BY-NC 4.0 (non-commercial).
 - Fire seasons: © Fire and Emergency New Zealand. The layer states no licence, so confirm reuse with FENZ.
 - Conservation land: Crown Copyright: Department of Conservation Te Papa Atawhai 2026, CC BY 4.0.
-- Street map and address search: © OpenStreetMap contributors (ODbL). Searches are sent to OpenStreetMap's Nominatim.
+- Place names: Toitū Te Whenua Land Information New Zealand, CC BY 4.0.
+- Street map and street addresses: © OpenStreetMap contributors (ODbL). Address searches go to OpenStreetMap's
+  Nominatim, whose [usage policy](https://operations.osmfoundation.org/policies/nominatim/) caps the whole site at one
+  request a second and bans search-as-you-type. If the site gets busy, switch to another address service.
 - Leaflet (BSD-2-Clause) and topojson-client (ISC) are in `site/vendor`.
 
 The FENZ service addresses were found through [thecolab-ai/.skills](https://github.com/thecolab-ai/.skills).

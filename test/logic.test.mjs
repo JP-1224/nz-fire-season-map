@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { feature } from 'topojson-client';
-import { freshness, inForce, lookup } from '../site/logic.js';
+import { findPlaces, freshness, inForce, lookup } from '../site/logic.js';
 import { fetchLayer } from '../scripts/fetch-layer.mjs';
-import { build, prepareConservation, statusLog } from '../scripts/build.mjs';
+import { build, prepareConservation, preparePlaces, statusLog } from '../scripts/build.mjs';
 
 const box = (x, y, w = 1) => ({ type: 'Polygon', coordinates: [[[x, y], [x, y + w], [x + w, y + w], [x + w, y], [x, y]]] });
 const ban = (properties, geometry) => ({ properties: { name: 'b', banned: [], ...properties }, geometry });
@@ -115,4 +115,15 @@ test('conservation land turns open land restricted, and never softens a prohibit
   assert.deepEqual([174.2, 174.8, 175.05].map(season), ['Open', 'Restricted', 'Prohibited']);
   const { Open, Restricted, Prohibited } = d.landShare;
   assert.ok(Restricted > 5 && Math.abs(Open + Restricted + Prohibited - 100) < 0.5, JSON.stringify(d.landShare));
+});
+
+test('place search handles macrons, qualifiers, duplicates and towns', async () => {
+  const f = (name, major_name, territorial_authority, x, y) => ({ type: 'Feature', properties: { name, major_name, territorial_authority }, geometry: box(x, y, 0.1) });
+  const places = await preparePlaces([f('Pukekohe', 'Pukekohe', 'Auckland', 174.9, -37.2), f('Taupō', 'Taupō', 'Taupō District', 176, -38.7),
+    f('Glenbrook', null, 'Auckland', 174.7, -37.2), f('Glenbrook', null, 'Mackenzie District', 170, -44.4),
+    f('Hillcrest', 'Hamilton', 'Hamilton City', 175.3, -37.8), f('Chartwell', 'Hamilton', 'Hamilton City', 175.2, -37.7)]);
+  const n = (q) => findPlaces(places, q).length;
+  assert.deepEqual(['pukekohe', 'Pukekohe, Auckland', 'taupo', 'glenbrook', 'Glenbrook, Mackenzie', 'Hamilton', '12 Main St', ''].map(n), [1, 1, 1, 2, 1, 1, 0, 0]);
+  const [, , lat, lon] = findPlaces(places, 'pukekohe')[0];
+  assert.ok(lat > -37.2 && lat < -37.1 && lon > 174.9 && lon < 175);
 });

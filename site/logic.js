@@ -1,5 +1,18 @@
 // Shared by the page, the build script and the tests. No DOM in here.
 
+// Raise this whenever data.json changes shape or meaning, so an older cached page refuses it.
+export const DATA_VERSION = 2;
+
+export const plainName = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/** Exact place-name matches. "Pukekohe" and "Pukekohe, Auckland" both work. */
+export function findPlaces(places, query) {
+  const [first, ...rest] = query.split(',').map(plainName).filter((p) => p && p !== 'new zealand' && p !== 'nz');
+  if (!first) return [];
+  const hits = places.filter(([name, area]) => plainName(name) === first && rest.every((r) => plainName(area).includes(r)));
+  return [...new Map(hits.map((h) => [`${h[0]}|${h[1]}`, h])).values()];
+}
+
 export const SEASONS = {
   Prohibited: { rank: 4, colour: '#c5301f', label: 'Prohibited', meaning: 'Total ban on lighting fires in the open. FENZ exempts a few fire types.' },
   'Prohibition in Open Air': { rank: 4, colour: '#c5301f', label: 'Fires prohibited', meaning: 'FENZ has prohibited fires in the open here.' },

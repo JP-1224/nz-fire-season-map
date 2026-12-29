@@ -33,6 +33,15 @@ export const CONSERVATION = {
   offset: 0.0003,
 };
 
+// LINZ suburbs and localities, for searching by place name.
+export const PLACES = {
+  url: 'https://services.arcgis.com/xdsHIIxuCWByZiCB/arcgis/rest/services/LINZ_NZ_Suburbs_and_Localities/FeatureServer/0',
+  fields: ['OBJECTID', 'name', 'major_name', 'territorial_authority'],
+  minimum: 2000,
+  batch: 200,
+  offset: 0.001,
+};
+
 export const BATCH = 10;              // features per request
 export const SERVER_OFFSET = 0.0001;  // degrees, about 10 m: trims the download
 export const SIMPLIFY_METRES = 60;    // final boundary simplification

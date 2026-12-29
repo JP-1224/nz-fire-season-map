@@ -1,6 +1,6 @@
 import mapshaper from 'mapshaper';
 import { SIMPLIFY_METRES } from './config.mjs';
-import { ACTIVITIES, SEASONS } from '../site/logic.js';
+import { ACTIVITIES, DATA_VERSION, SEASONS, plainName } from '../site/logic.js';
 
 const text = (v) => (v == null ? null
   : String(v).replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim() || null);
@@ -55,6 +55,30 @@ export async function prepareConservation(features) {
     .map((f) => ({ type: 'Feature', properties: {}, geometry: f.geometry }));
 }
 
+/** Suburbs, localities and the towns they belong to, as [name, area, lat, lon]. */
+export async function preparePlaces(features) {
+  const usable = features.filter((f) => f.geometry?.coordinates?.length && text(f.properties.name));
+  const inner = (await run(usable, '-points inner', 'out.json format=geojson precision=0.0001')).features;
+  const places = [], towns = new Map();
+  for (const { geometry, properties: p } of inner) {
+    if (!geometry) continue;
+    const [lon, lat] = geometry.coordinates;
+    const name = text(p.name), town = text(p.major_name), district = text(p.territorial_authority);
+    places.push([name, [...new Set([town, district])].filter((v) => v && v !== name).join(', '), lat, lon]);
+    if (town) towns.set(`${town}|${district ?? ''}`, [...(towns.get(`${town}|${district ?? ''}`) ?? []), [lat, lon, name]]);
+  }
+  // A town such as Hamilton has no suburb of the same name, so use its most central suburb.
+  for (const [key, members] of towns) {
+    const [town, district] = key.split('|');
+    if (members.some((m) => plainName(m[2]) === plainName(town))) continue;
+    const mean = (i) => members.reduce((sum, m) => sum + m[i], 0) / members.length;
+    const [mLat, mLon] = [mean(0), mean(1)];
+    const [lat, lon] = members.toSorted((a, b) => Math.hypot(a[0] - mLat, a[1] - mLon) - Math.hypot(b[0] - mLat, b[1] - mLon))[0];
+    places.push([town, district === town ? '' : district, lat, lon]);
+  }
+  return places.sort((a, b) => a[0].localeCompare(b[0], 'en'));
+}
+
 /** Conservation land that would otherwise show as Open. */
 async function conservationInOpenZones(conservation, zones) {
   const open = zones.filter((f) => f.properties.season === 'Open');
@@ -72,7 +96,7 @@ async function landArea(features) {
 }
 
 export async function build(raw, now = Date.now()) {
-  const out = { version: 1, generatedAt: now, unmapped: [] };
+  const out = { version: DATA_VERSION, generatedAt: now, unmapped: [] };
   const clean = {};
   const simple = {};
   for (const [name, convert] of Object.entries(shape)) {
