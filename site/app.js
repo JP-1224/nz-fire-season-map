@@ -1,0 +1,248 @@
+import { ACTIVITIES, SEASONS, bansFires, bansFireworks, freshness, inForce, lookup, wrapLon } from './logic.js';
+
+const { L, topojson } = window;
+const $ = (s) => document.querySelector(s);
+const el = (tag, props = {}, ...kids) => {
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...kids.filter((k) => k != null)); // text only, so FENZ comments can never inject markup
+  return n;
+};
+const BAN = '#c5301f', GREY = '#8b9296', QUIET = '#aab6bb';
+const NZ = [[-47.5, 166.3], [-34.2, 179.6]];
+const TOWNS = [['Auckland', -36.85, 174.76], ['Wellington', -41.29, 174.78], ['Christchurch', -43.53, 172.64],
+  ['Dunedin', -45.87, 170.5], ['Hamilton', -37.79, 175.28, 6], ['Queenstown', -45.03, 168.66], ['Napier', -39.49, 176.91],
+  ['Gisborne', -38.66, 178.02], ['New Plymouth', -39.06, 174.07], ['Whangārei', -35.73, 174.32], ['Nelson', -41.27, 173.28],
+  ['Invercargill', -46.41, 168.35], ['Tauranga', -37.69, 176.17, 7], ['Palmerston North', -40.36, 175.61, 7],
+  ['Kaikōura', -42.4, 173.68, 7], ['Taupō', -38.69, 176.07, 7], ['Timaru', -44.4, 171.25, 7], ['Greymouth', -42.45, 171.21, 7],
+  ['Rotorua', -38.14, 176.25, 8], ['Whanganui', -39.93, 175.05, 8], ['Blenheim', -41.51, 173.95, 8], ['Wānaka', -44.7, 169.13, 8]];
+
+let mode = location.hash === '#fireworks' ? 'fireworks' : 'season';
+let data = null, layers = null, state = 'stale', picked = null, drawn = [];
+
+const map = L.map('map', { preferCanvas: true, minZoom: 4, maxZoom: 16, zoomSnap: 0.25 }).fitBounds(NZ);
+map.attributionControl.setPrefix('').addAttribution('Fire and Emergency New Zealand');
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { minZoom: 10, maxZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
+const towns = L.layerGroup().addTo(map);
+const pin = L.circleMarker([0, 0], { radius: 9, color: '#fff', weight: 3, fillColor: '#10191e', fillOpacity: 1, interactive: false });
+
+const stale = () => state === 'stale';
+const active = (list) => list.filter((f) => inForce(f.properties, Date.now()));
+const ago = (t) => {
+  const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 2880 ? `${Math.floor(m / 60)} h ${m % 60} min ago` : `${Math.floor(m / 1440)} days ago`;
+};
+const when = (t) => new Date(t).toLocaleString('en-NZ', { timeZone: 'Pacific/Auckland', dateStyle: 'medium', timeStyle: 'short' });
+
+function drawTowns() {
+  towns.clearLayers();
+  const z = map.getZoom();
+  if (z >= 10) return; // street map takes over
+  for (const [name, lat, lon, from = 0] of TOWNS) {
+    if (z >= from) L.marker([lat, lon], { interactive: false, keyboard: false,
+      icon: L.divIcon({ className: '', iconSize: [0, 0], html: el('span', { className: 'town', textContent: name }) }) }).addTo(towns);
+  }
+}
+
+function drawAreas() {
+  drawn.forEach((l) => l.remove());
+  drawn = [];
+  if (!layers) return;
+  const fillOpacity = map.getZoom() >= 10 ? 0.45 : 1;
+  const add = (features, style) => drawn.push(L.geoJSON({ type: 'FeatureCollection', features }, {
+    interactive: false, style: (f) => ({ weight: 0.6, color: '#ffffff', fillOpacity, ...style(f.properties) }) }).addTo(map));
+  const seasonStyle = (p) => ({ fillColor: stale() ? GREY : SEASONS[p.season].colour });
+  if (mode === 'season') {
+    add(layers.zones, seasonStyle);
+    if (!stale()) {
+      add(active(layers.temporary), seasonStyle);
+      add(active(layers.bans).filter((f) => bansFires(f.properties)), () => ({ fillColor: BAN, color: '#fff', weight: 2, dashArray: '5 4' }));
+    }
+  } else {
+    add(layers.zones, () => ({ fillColor: stale() ? GREY : QUIET, weight: 0.3 }));
+    if (!stale()) add(active(layers.bans).filter((f) => bansFireworks(f.properties)), () => ({ fillColor: BAN }));
+  }
+  if (picked) pin.bringToFront();
+}
+
+const keyRow = (colour, label, value, dash) => {
+  const dot = el('span', { className: `dot${dash ? ' dash' : ''}` });
+  dot.style.setProperty('--c', colour);
+  return el('li', {}, dot, label, value == null ? null : el('b', { textContent: value }));
+};
+
+function drawSummary() {
+  const box = $('#summary');
+  box.replaceChildren();
+  if (!data) return;
+  if (stale()) {
+    box.append(el('p', { className: 'big', textContent: 'Status unknown' }),
+      el('p', {}, 'This data is too old to rely on. Check ', el('a', { href: 'https://www.checkitsalright.nz/', textContent: 'checkitsalright.nz' }), '.'));
+    return;
+  }
+  if (mode === 'season') {
+    const shares = Object.entries(data.landShare).sort(([a], [b]) => SEASONS[b].rank - SEASONS[a].rank);
+    const bar = el('div', { className: 'bar', ariaHidden: 'true' });
+    for (const [s, pct] of shares) {
+      const part = el('span');
+      part.style.cssText = `width:${pct}%;background:${SEASONS[s].colour}`;
+      bar.append(part);
+    }
+    const list = el('ul', { className: 'key' }, ...shares.map(([s, pct]) =>
+      keyRow(SEASONS[s].colour, SEASONS[s].label, pct < 1 ? '<1%' : `${Math.round(pct)}%`)));
+    if (active(layers.bans).some((f) => bansFires(f.properties))) list.append(keyRow(BAN, 'Extra fire ban', null, true));
+    box.append(el('p', { className: 'quiet', textContent: 'Share of land in each fire season' }), bar, list);
+  } else {
+    const n = active(layers.bans).filter((f) => bansFireworks(f.properties)).length;
+    box.append(el('p', { className: 'big', textContent: n ? `Fireworks banned in ${n} area${n === 1 ? '' : 's'}` : 'No FENZ firework bans listed' }),
+      el('ul', { className: 'key' }, keyRow(BAN, 'Fireworks banned'), keyRow(QUIET, 'No FENZ ban listed')));
+  }
+}
+
+function drawList() {
+  const box = $('#list > div');
+  box.replaceChildren();
+  if (!layers || stale()) return;
+  const groups = new Map();
+  const put = (group, line) => groups.set(group, [...(groups.get(group) ?? []), line]);
+  if (mode === 'season') {
+    for (const { properties: p } of layers.zones) put(p.district ?? 'Other', [p.name, SEASONS[p.season]]);
+    for (const { properties: p } of active(layers.temporary)) put('Temporary zones', [p.name, SEASONS[p.season]]);
+    for (const { properties: p } of active(layers.bans)) if (bansFires(p)) put('Extra fire bans', [p.name, { colour: BAN, label: 'Some fires banned' }]);
+  } else {
+    for (const { properties: p } of active(layers.bans)) if (bansFireworks(p)) put(p.district ?? 'Other', [p.name, { colour: BAN, label: 'Banned' }]);
+  }
+  for (const [group, lines] of [...groups].sort(([a], [b]) => a.localeCompare(b, 'en-NZ'))) {
+    box.append(el('h3', { textContent: group }), el('ul', { className: 'key' },
+      ...lines.sort(([a], [b]) => a.localeCompare(b, 'en-NZ')).map(([name, s]) => keyRow(s.colour, name, s.label))));
+  }
+  const lost = data.unmapped.map((u) => u.name);
+  if (lost.length) box.append(el('p', { textContent: `FENZ published these without a shape, so they aren't on the map: ${lost.join(', ')}.` }));
+}
+
+function banner(title, detail, colour) {
+  const n = el('div', { className: 'status' }, el('strong', { textContent: title }), detail);
+  n.style.cssText = `--c:${colour};--t:${colour === SEASONS.Restricted.colour ? '#1d2b33' : colour === GREY ? '#10191e' : '#fff'}`;
+  return n;
+}
+
+function drawResult() {
+  const box = $('#result');
+  box.hidden = !picked || !layers;
+  if (box.hidden) return;
+  const r = lookup(layers, picked.lat, picked.lon, Date.now());
+  const body = el('div', { className: 'body' });
+  box.replaceChildren();
+  if (stale()) {
+    box.append(banner('Status unknown', 'This data is too old to rely on.', GREY), body);
+  } else if (!r.found) {
+    box.append(banner('No fire zone here', 'This spot is outside every FENZ zone. That does not mean fires are allowed.', GREY), body);
+  } else {
+    const s = SEASONS[r.season];
+    const fire = r.fireBan && s.rank < 4
+      ? banner('Extra fire ban', `The season is ${s.label.toLowerCase()}, but a separate FENZ ban also applies here.`, BAN)
+      : banner(s.label === 'Defence area' || s.rank === 4 && r.season !== 'Prohibited' ? s.label : `${s.label} fire season`, s.meaning, s.colour);
+    const works = r.fireworksBan ? banner('Fireworks banned', 'Under a FENZ ban.', BAN)
+      : banner('No FENZ fireworks ban listed', 'Your council or landowner may still ban them.', QUIET_BANNER);
+    box.append(...(mode === 'season' ? [fire, works] : [works, fire]), body);
+    if (r.nearEdge) body.append(el('p', {}, el('b', { textContent: 'Close to a boundary. ' }), 'The rules change within about 300 m, so check the exact address with FENZ.'));
+    const seen = new Set();
+    for (const b of r.bans) {
+      const banned = b.banned.map((k) => ACTIVITIES[k]).join(', ');
+      if (seen.has(banned + b.comment)) continue;
+      seen.add(banned + b.comment);
+      body.append(el('p', {}, el('b', { textContent: `Ban: ${b.name}. ` }), banned ? `Not allowed: ${banned}.` : 'FENZ lists no specific activities.',
+        b.end ? ` Until ${when(b.end)}.` : ''));
+      if (b.comment) body.append(el('p', { className: 'quiet', textContent: "FENZ's note (its dates can lag behind the listing):" }), el('blockquote', { textContent: b.comment }));
+    }
+    for (const t of r.temporary) body.append(el('p', { textContent: `Temporary zone: ${t.name}, ${SEASONS[t.season].label.toLowerCase()}${t.end ? ` until ${when(t.end)}` : ''}.` }));
+  }
+  const place = [picked.label, r.zones.map((z) => [z.name, z.district].filter(Boolean).join(', ')).join(' / ')].filter(Boolean);
+  if (place.length) body.prepend(el('h2', { textContent: place[0] }), ...place.slice(1).map((p) => el('p', { className: 'quiet', textContent: `Zone: ${p}` })));
+  body.append(el('p', {}, el('a', { href: 'https://www.checkitsalright.nz/', textContent: 'Confirm or get a permit at checkitsalright.nz' })));
+}
+const QUIET_BANNER = GREY;
+
+function drawFreshness() {
+  const alert = $('#alert');
+  state = data ? freshness(data.generatedAt, Date.now()) : 'stale';
+  $('#updated').textContent = data ? `Checked with FENZ ${ago(data.generatedAt)}` : 'No data loaded';
+  const text = !data ? 'Fire season data could not be loaded. Check checkitsalright.nz.'
+    : data.demo ? 'DEMO: made-up boundaries and statuses. Do not use.'
+    : state === 'stale' ? `Updates have stopped. Last checked ${when(data.generatedAt)}, so statuses are hidden.`
+    : state === 'late' ? 'Updates are running late. Recent changes may be missing.' : '';
+  alert.hidden = !text;
+  if (alert.textContent !== text) alert.textContent = text;
+}
+
+function render() {
+  document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+  drawFreshness(); drawSummary(); drawAreas(); drawList(); drawResult();
+}
+
+async function load() {
+  try {
+    const res = await fetch('data/data.json', { cache: 'no-cache' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const next = await res.json();
+    if (data && next.generatedAt === data.generatedAt) return;
+    const features = (t) => (t ? topojson.feature(t, t.objects.areas).features : []);
+    layers = { zones: features(next.zones), temporary: features(next.temporary), bans: features(next.bans) };
+    data = next;
+  } catch (err) { console.error(err); } // keep what we have; the age check deals with it
+  render();
+}
+
+function pick(lat, lon, label, zoom) {
+  picked = { lat, lon: wrapLon(lon), label };
+  pin.setLatLng([lat, picked.lon]).addTo(map).bringToFront();
+  if (zoom) map.setView([lat, picked.lon], Math.max(map.getZoom(), zoom));
+  $('#message').textContent = '';
+  drawResult();
+  if (layers) $('#result').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+
+map.on('click', (e) => pick(e.latlng.lat, e.latlng.lng));
+let close = false;
+map.on('zoomend', () => {
+  drawTowns();
+  if (close !== (map.getZoom() >= 10)) { close = !close; drawAreas(); }
+});
+document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => {
+  mode = b.dataset.mode;
+  history.replaceState(null, '', mode === 'fireworks' ? '#fireworks' : location.pathname + location.search);
+  render();
+}));
+
+$('#search').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const button = e.submitter ?? $('#search button');
+  button.disabled = true;
+  $('#message').textContent = 'Searching';
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?${new URLSearchParams({ q: $('#q').value, countrycodes: 'nz', format: 'jsonv2', limit: '1' })}`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const [hit] = await res.json();
+    if (hit) pick(+hit.lat, +hit.lon, hit.display_name.split(',').slice(0, 3).join(','), 11);
+    else $('#message').textContent = 'No match. Try adding the town, or tap the map.';
+  } catch { $('#message').textContent = 'Search is unavailable. Tap the map instead.'; }
+  button.disabled = false;
+});
+
+$('#locate').addEventListener('click', () => {
+  if (!navigator.geolocation) { $('#message').textContent = 'This browser has no location service. Tap the map instead.'; return; }
+  $('#message').textContent = 'Finding you';
+  navigator.geolocation.getCurrentPosition(
+    ({ coords }) => pick(coords.latitude, coords.longitude, 'Your location', 11),
+    () => { $('#message').textContent = "Couldn't get your location. Tap the map or search instead."; },
+    { timeout: 10_000, maximumAge: 60_000 });
+});
+
+drawTowns();
+load();
+setInterval(load, 5 * 60_000);
+// Age and start/end times move on even when the data doesn't.
+setInterval(() => { if (data) { const was = state; drawFreshness(); if (was !== state) render(); } }, 60_000);
+setInterval(render, 15 * 60_000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); load(); } });

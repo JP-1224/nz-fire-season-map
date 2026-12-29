@@ -1,0 +1,96 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { feature } from 'topojson-client';
+import { freshness, inForce, lookup } from '../site/logic.js';
+import { fetchLayer } from '../scripts/fetch-layer.mjs';
+import { build, statusLog } from '../scripts/build.mjs';
+
+const box = (x, y, w = 1) => ({ type: 'Polygon', coordinates: [[[x, y], [x, y + w], [x + w, y + w], [x + w, y], [x, y]]] });
+const ban = (properties, geometry) => ({ properties: { name: 'b', banned: [], ...properties }, geometry });
+const NOW = 1_000_000;
+const layers = (extra = {}) => ({ temporary: [], bans: [],
+  zones: [{ properties: { season: 'Open' }, geometry: box(174, -38) }, { properties: { season: 'Prohibited' }, geometry: box(175, -38) }], ...extra });
+
+test('a point gets its zone, and the sea gets nothing', () => {
+  assert.equal(lookup(layers(), -37.5, 174.5, NOW).season, 'Open');
+  const sea = lookup(layers(), -30, 160, NOW);
+  assert.deepEqual([sea.found, sea.season], [false, 'Unknown']);
+});
+test('a ban or temporary zone overrides an open season', () => {
+  const r = lookup(layers({ bans: [ban({ banned: ['Bonfire', 'Fireworks'] }, box(174, -38))],
+    temporary: [{ properties: { season: 'Prohibited' }, geometry: box(174, -38) }] }), -37.5, 174.5, NOW);
+  assert.deepEqual([r.season, r.fireBan, r.fireworksBan], ['Prohibited', true, true]);
+});
+test('a fireworks-only ban is not a fire ban', () => {
+  const r = lookup(layers({ bans: [ban({ banned: ['Fireworks'] }, box(174, -38))] }), -37.5, 174.5, NOW);
+  assert.deepEqual([r.fireBan, r.fireworksBan], [false, true]);
+});
+test('bans and zones only count between their dates', () => {
+  assert.equal(inForce({ start: null, end: null }, NOW), true);
+  assert.equal(inForce({ start: NOW + 1, end: null }, NOW), false);
+  assert.equal(inForce({ start: null, end: NOW - 1 }, NOW), false);
+});
+test('warns close to a boundary only', () => {
+  assert.equal(lookup(layers(), -37.5, 174.999, NOW).nearEdge, true);
+  assert.equal(lookup(layers(), -37.5, 174.5, NOW).nearEdge, false);
+});
+test('old, missing or broken timestamps hide the data', () => {
+  const h = 3_600_000;
+  assert.deepEqual([1, 3, 7].map((n) => freshness(0, n * h)), ['fresh', 'late', 'stale']);
+  assert.equal(freshness(undefined, h), 'stale');
+});
+
+const reply = (body) => ({ ok: true, json: async () => body });
+const LAYER = { url: 'https://x', fields: ['OBJECTID', 'A'], minimum: 1 };
+const server = (features) => async (url) => reply(url.includes('returnIdsOnly') ? { objectIds: [1, 2] } : { features });
+const opts = (fetchFn) => ({ fetchFn, retryMs: 0 });
+test('download is all or nothing', async () => {
+  const f = (id) => ({ properties: { OBJECTID: id, A: 1 } });
+  assert.equal((await fetchLayer('t', LAYER, opts(server([f(1), f(2)])))).length, 2);
+  await assert.rejects(fetchLayer('t', LAYER, opts(server([f(1)]))), /missing/);
+  await assert.rejects(fetchLayer('t', LAYER, opts(async () => reply({ error: { message: 'nope' } }))), /nope/);
+  await assert.rejects(fetchLayer('t', { ...LAYER, minimum: 3 }, opts(server([]))), /expected 3/);
+});
+
+const raw = () => ({
+  zones: [
+    { type: 'Feature', properties: { Zone_: 'A', District: 'D', SEASON: 'Open', UPDATED_BY: 'STAFF.NAME' }, geometry: box(174, -38) },
+    { type: 'Feature', properties: { Zone_: 'Chathams', District: 'D', SEASON: 'Mystery' }, geometry: box(-177, -44) },
+  ],
+  temporary: [],
+  bans: [
+    { type: 'Feature', properties: { Section52: 1, ZoneName: 'B', Fireworks: 0, Bonfire: 1, Comment: '<p>Hi&nbsp;there</p>' }, geometry: box(174, -38) },
+    { type: 'Feature', properties: { Section52: 1, ZoneName: 'No shape', Fireworks: 0 }, geometry: null },
+  ],
+});
+test('build keeps named fields, shifts the Chathams and never guesses a season', async () => {
+  const d = await build(raw(), NOW);
+  const zones = d.zones.objects.areas.geometries.map((g) => g.properties);
+  assert.deepEqual(zones.map((z) => z.season), ['Open', 'Unknown']);
+  assert.ok(!JSON.stringify(d).includes('STAFF.NAME'));
+  const areas = feature(d.zones, d.zones.objects.areas).features;
+  const xs = areas[1].geometry.coordinates.flat(Infinity).filter((n) => n > 0);
+  assert.ok(Math.abs(Math.min(...xs) - 183) < 0.001 && Math.abs(Math.max(...xs) - 184) < 0.001, 'Chathams kept their shape');
+  const b = d.bans.objects.areas.geometries[0].properties;
+  assert.deepEqual([b.banned, b.comment], [['Fireworks'], 'Hi there']);
+  assert.equal(d.unmapped[0].name, 'No shape');
+  const total = Object.values(d.landShare).reduce((a, c) => a + c, 0);
+  assert.ok(Math.abs(total - 100) < 0.5, `shares add to ${total}`);
+});
+test('status log changes only when a status does, or monthly', async () => {
+  const d = await build(raw(), NOW);
+  const first = statusLog(d, null, NOW);
+  assert.equal(first.zones['D/A'], 'Open');
+  assert.equal(statusLog(d, first, NOW + 1), null);
+  assert.ok(statusLog(d, first, NOW + 31 * 86_400_000));
+});
+
+test('simplification is in metres even with the Chathams present', async () => {
+  const r = raw();
+  const ring = Array.from({ length: 721 }, (_, i) => [174 + 0.2 * Math.cos(i * Math.PI / 360), -38 + 0.2 * Math.sin(i * Math.PI / 360)]);
+  ring[720] = ring[0];
+  r.zones[0].geometry = { type: 'Polygon', coordinates: [ring] };
+  const d = await build(r, NOW);
+  const points = feature(d.zones, d.zones.objects.areas).features[0].geometry.coordinates[0];
+  assert.ok(points.length > 20 && points.length < 400, `${points.length} points`);
+});

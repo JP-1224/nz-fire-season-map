@@ -1,0 +1,25 @@
+{
+  "name": "nz-fire-season-map",
+  "version": "1.0.0",
+  "private": true,
+  "description": "New Zealand's fire season status and firework bans at a glance. Unofficial.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "update": "node scripts/update-data.mjs",
+    "demo": "node test/make-demo.mjs",
+    "serve": "npx --yes serve site",
+    "test": "node --test test/logic.test.mjs"
+  },
+  "dependencies": {
+    "mapshaper": "0.8.38"
+  },
+  "devDependencies": {
+    "leaflet": "1.9.4",
+    "topojson-client": "3.1.0",
+    "world-atlas": "2.0.2"
+  }
+}

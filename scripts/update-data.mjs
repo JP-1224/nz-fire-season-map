@@ -1,0 +1,22 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { LAYERS } from './config.mjs';
+import { fetchLayer } from './fetch-layer.mjs';
+import { build, statusLog } from './build.mjs';
+
+const root = new URL('../', import.meta.url);
+const started = Date.now(); // the data is at least this fresh
+const raw = {};
+for (const [name, layer] of Object.entries(LAYERS)) {
+  raw[name] = await fetchLayer(name, layer); // any failure stops here, leaving the last good site up
+  console.log(`${name}: ${raw[name].length} records`);
+}
+const data = await build(raw, started);
+const json = JSON.stringify(data);
+await mkdir(new URL('site/data/', root), { recursive: true });
+await writeFile(new URL('site/data/data.json', root), json);
+console.log(`Wrote site/data/data.json, ${(json.length / 1e6).toFixed(2)} MB`);
+
+const logFile = new URL('status-log.json', root);
+const previous = await readFile(logFile, 'utf8').then(JSON.parse, () => null);
+const log = statusLog(data, previous, started);
+if (log) await writeFile(logFile, `${JSON.stringify(log, null, 1)}\n`);

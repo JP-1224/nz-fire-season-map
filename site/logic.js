@@ -1,0 +1,78 @@
+// Shared by the page, the build script and the tests. No DOM in here.
+
+export const SEASONS = {
+  Prohibited: { rank: 4, colour: '#c5301f', label: 'Prohibited', meaning: 'Total ban on lighting fires in the open. FENZ exempts a few fire types.' },
+  'Prohibition in Open Air': { rank: 4, colour: '#c5301f', label: 'Fires prohibited', meaning: 'FENZ has prohibited fires in the open here.' },
+  Unknown: { rank: 3, colour: '#8b9296', label: 'Unknown', meaning: 'Status not available. Check with FENZ before lighting anything.' },
+  Defence: { rank: 2, colour: '#8b9296', label: 'Defence area', meaning: 'FENZ marks this as Defence land and publishes no season for it.' },
+  Restricted: { rank: 1, colour: '#f0b429', label: 'Restricted', meaning: 'You need a permit from FENZ for most open fires.' },
+  Open: { rank: 0, colour: '#4a9a5a', label: 'Open', meaning: 'No FENZ permit needed, unless a separate ban applies.' },
+};
+
+export const ACTIVITIES = {
+  Fireworks: 'fireworks', Bonfire: 'bonfires', Campfire: 'campfires', Cultural_Cooking_Fire: 'cultural cooking fires',
+  Pizza_Ovens: 'pizza ovens and chimineas', Fire_Pits: 'fire pits and braziers', Gas_BBQ: 'gas BBQs and heaters',
+  Charcoal_BBQ: 'charcoal BBQs and heaters', Incinerators: 'incinerators', Fire_Land_Management: 'land management fires',
+  Hot_Works: 'hot works', Machinery: 'mowers, chainsaws and scrubcutters', Vehicles: 'tractors, 4WDs and motorbikes',
+};
+const NOT_FIRE = new Set(['Fireworks', 'Hot_Works', 'Machinery', 'Vehicles']);
+
+export const bansFireworks = (ban) => ban.banned.includes('Fireworks');
+export const bansFires = (ban) => ban.banned.some((k) => !NOT_FIRE.has(k));
+
+export const inForce = (p, now) => (p.start == null || p.start <= now) && (p.end == null || now <= p.end);
+
+const HOUR = 3_600_000;
+/** fresh, late (warn) or stale (statuses must be hidden) */
+export function freshness(generatedAt, now) {
+  const age = now - generatedAt;
+  return !(age <= 6 * HOUR) ? 'stale' : age > 2 * HOUR ? 'late' : 'fresh';
+}
+
+export const strictest = (seasons) => seasons.reduce(
+  (a, b) => (a == null || SEASONS[b].rank > SEASONS[a].rank ? b : a), null) ?? 'Unknown';
+
+function inRing([x, y], ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+const inPolygon = (pt, rings) => inRing(pt, rings[0]) && !rings.slice(1).some((r) => inRing(pt, r));
+export function contains(geometry, pt) {
+  if (geometry?.type === 'Polygon') return inPolygon(pt, geometry.coordinates);
+  if (geometry?.type === 'MultiPolygon') return geometry.coordinates.some((p) => inPolygon(pt, p));
+  return false;
+}
+
+export const wrapLon = (lon) => (lon < 0 ? lon + 360 : lon); // the Chathams
+
+function at(layers, pt, now) {
+  const hits = (list) => list.filter((f) => contains(f.geometry, pt)).map((f) => f.properties);
+  const zones = hits(layers.zones);
+  const temporary = hits(layers.temporary).filter((p) => inForce(p, now));
+  const bans = hits(layers.bans).filter((p) => inForce(p, now));
+  return {
+    zones, temporary, bans,
+    season: strictest([...zones, ...temporary].map((p) => p.season)),
+    fireBan: bans.some(bansFires),
+    fireworksBan: bans.some(bansFireworks),
+  };
+}
+
+/** Everything known about a point. `nearEdge` is true if the answer differs within about 300 m. */
+export function lookup(layers, lat, lon, now) {
+  const pt = [wrapLon(lon), lat];
+  const here = at(layers, pt, now);
+  const key = (r) => `${r.season}|${r.fireBan}|${r.fireworksBan}`;
+  const dLat = 300 / 111_320, dLon = dLat / Math.cos((lat * Math.PI) / 180);
+  let nearEdge = false;
+  for (let i = 0; i < 8 && !nearEdge; i++) {
+    const a = (i * Math.PI) / 4;
+    const there = at(layers, [pt[0] + dLon * Math.cos(a), pt[1] + dLat * Math.sin(a)], now);
+    if (there.zones.length || there.bans.length) nearEdge = key(there) !== key(here); // ignore the sea
+  }
+  return { ...here, found: here.zones.length + here.temporary.length + here.bans.length > 0, nearEdge };
+}

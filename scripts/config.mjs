@@ -1,0 +1,28 @@
+// Public FENZ services. Only the fields named here are ever requested: the zone layer
+// also has a staff-name field, and the same service lists permit and fire layers.
+const SEASONS =
+  'https://utility.arcgis.com/usrsvcs/servers/b381ba9bdd4046c2b71a6b1a1e39da78/rest/services/FENZ/MapServer';
+
+export const LAYERS = {
+  zones: {
+    url: `${SEASONS}/27`,
+    fields: ['OBJECTID', 'Name', 'Zone_', 'District', 'SEASON', 'LAST_UPDATED'],
+    minimum: 150, // 203 zones in December 2026. Far fewer means a broken response.
+  },
+  temporary: {
+    url: `${SEASONS}/26`,
+    fields: ['OBJECTID', 'RestrictionID', 'SEASON', 'STARTDATE', 'ENDDATE'],
+    minimum: 0,
+  },
+  bans: {
+    url: 'https://services1.arcgis.com/dcVyucRsXCQAi3GL/arcgis/rest/services/Section_52_Localities_v2_view/FeatureServer/0',
+    fields: ['OBJECTID', 'ZoneName', 'FENZDistrictName', 'Section52', 'Comment', 'StatusStartTime', 'StatusEndTime',
+      'Bonfire', 'Campfire', 'Cultural_Cooking_Fire', 'Pizza_Ovens', 'Fire_Pits', 'Gas_BBQ', 'Charcoal_BBQ',
+      'Incinerators', 'Fire_Land_Management', 'Hot_Works', 'Machinery', 'Vehicles', 'Fireworks'],
+    minimum: 0,
+  },
+};
+
+export const BATCH = 10;              // features per request
+export const SERVER_OFFSET = 0.0001;  // degrees, about 10 m: trims the download
+export const SIMPLIFY_METRES = 60;    // final boundary simplification

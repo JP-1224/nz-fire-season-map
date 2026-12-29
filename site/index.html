@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NZ Fire Season Map</title>
+<meta name="description" content="New Zealand's fire season status and firework bans at a glance. Unofficial, using Fire and Emergency New Zealand's public data.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://nominatim.openstreetmap.org; style-src 'self' 'unsafe-inline'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="style.css">
+<script src="vendor/leaflet.js" defer></script>
+<script src="vendor/topojson-client.min.js" defer></script>
+<script src="app.js" type="module"></script>
+</head>
+<body>
+<div id="alert" role="alert" hidden></div>
+<main>
+  <section id="panel" aria-label="Status">
+    <header>
+      <h1>NZ Fire Season Map</h1>
+      <p id="updated" class="quiet">Loading</p>
+    </header>
+    <div class="switch" role="group" aria-label="Map shows">
+      <button type="button" data-mode="season" aria-pressed="true">Fire season</button>
+      <button type="button" data-mode="fireworks" aria-pressed="false">Fireworks</button>
+    </div>
+    <div id="summary"></div>
+    <form id="search">
+      <label for="q" class="sr">Address or place</label>
+      <input id="q" type="search" placeholder="Address or place" autocomplete="street-address" enterkeyhint="search" required>
+      <button type="submit">Check</button>
+      <button type="button" id="locate">Near me</button>
+    </form>
+    <p id="message" role="status" class="quiet"></p>
+    <article id="result" aria-live="polite" tabindex="-1" hidden></article>
+    <details id="list"><summary>All areas</summary><div></div></details>
+    <footer class="quiet">
+      <p>Unofficial. Data from Fire and Emergency New Zealand. Before you light anything, check
+      <a href="https://www.checkitsalright.nz/">checkitsalright.nz</a>. Conservation land, council bylaws and
+      landowners can have extra rules this map doesn't show.</p>
+    </footer>
+  </section>
+  <div id="map" role="application" aria-label="Map of New Zealand. The same information is listed under All areas."></div>
+</main>
+<noscript>This map needs JavaScript. Check your address at checkitsalright.nz.</noscript>
+</body>
+</html>
