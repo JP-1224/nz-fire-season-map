@@ -1,6 +1,6 @@
 // Slow-changing layers, refreshed weekly: conservation land and place names.
 import { access, mkdir, writeFile } from 'node:fs/promises';
-import { CONSERVATION, PLACES } from './config.mjs';
+import { CONSERVATION, PLACES, PLACES_CACHE } from './config.mjs';
 import { fetchLayer } from './fetch-layer.mjs';
 import { prepareConservation, preparePlaces } from './build.mjs';
 
@@ -24,4 +24,4 @@ async function refresh(name, layer, prepare, minimum) {
 }
 
 await refresh('conservation', CONSERVATION, prepareConservation, 500);
-await refresh('places', PLACES, preparePlaces, 2000);
+await refresh(PLACES_CACHE, PLACES, preparePlaces, 2000);

@@ -59,22 +59,30 @@ export async function prepareConservation(features) {
 export async function preparePlaces(features) {
   const usable = features.filter((f) => f.geometry?.coordinates?.length && text(f.properties.name));
   const inner = (await run(usable, '-points inner', 'out.json format=geojson precision=0.0001')).features;
-  const places = [], towns = new Map();
+  const places = [], towns = [];
+  const split = (district) => (district ?? '').split(',').map((d) => d.trim());
   for (const { geometry, properties: p } of inner) {
     if (!geometry) continue;
     const [lon, lat] = geometry.coordinates;
     const name = text(p.name), town = text(p.major_name), district = text(p.territorial_authority);
     places.push([name, [...new Set([town, district])].filter((v) => v && v !== name).join(', '), lat, lon]);
-    if (town) towns.set(`${town}|${district ?? ''}`, [...(towns.get(`${town}|${district ?? ''}`) ?? []), [lat, lon, name]]);
+    if (!town) continue;
+    // One town can straddle councils ("Auckland" and "Auckland, Waikato District"), so join groups that share one.
+    const mine = towns.filter((t) => t.town === town && split(district).some((d) => t.districts.has(d)));
+    const joined = { town, districts: new Set([...mine.flatMap((t) => [...t.districts]), ...split(district)]),
+      members: [...mine.flatMap((t) => t.members), [lat, lon, plainName(name)]] };
+    towns.splice(0, towns.length, ...towns.filter((t) => !mine.includes(t)), joined);
   }
-  // A town such as Hamilton has no suburb of the same name, so use its most central suburb.
-  for (const [key, members] of towns) {
-    const [town, district] = key.split('|');
-    if (members.some((m) => plainName(m[2]) === plainName(town))) continue;
+  // A town such as Hamilton has no suburb of the same name, so use its central suburb, or else its most central one.
+  for (const { town, districts, members } of towns) {
+    const plain = plainName(town);
+    if (members.some((m) => m[2] === plain)) continue;
+    const centres = [`${plain} central`, `${plain} city centre`, `${plain.split(' ').at(-1)} central`];
     const mean = (i) => members.reduce((sum, m) => sum + m[i], 0) / members.length;
     const [mLat, mLon] = [mean(0), mean(1)];
-    const [lat, lon] = members.toSorted((a, b) => Math.hypot(a[0] - mLat, a[1] - mLon) - Math.hypot(b[0] - mLat, b[1] - mLon))[0];
-    places.push([town, district === town ? '' : district, lat, lon]);
+    const [lat, lon] = centres.map((c) => members.find((m) => m[2] === c)).find(Boolean)
+      ?? members.toSorted((a, b) => Math.hypot(a[0] - mLat, a[1] - mLon) - Math.hypot(b[0] - mLat, b[1] - mLon))[0];
+    places.push([town, [...districts].filter((d) => d && d !== town).join(', '), lat, lon]);
   }
   return places.sort((a, b) => a[0].localeCompare(b[0], 'en'));
 }

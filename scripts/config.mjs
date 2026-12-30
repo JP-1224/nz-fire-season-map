@@ -42,6 +42,9 @@ export const PLACES = {
   offset: 0.001,
 };
 
+// Raise the number when preparePlaces changes, so servers rebuild the list now, not at the weekly refresh.
+export const PLACES_CACHE = 'places-2';
+
 export const BATCH = 10;              // features per request
 export const SERVER_OFFSET = 0.0001;  // degrees, about 10 m: trims the download
 export const SIMPLIFY_METRES = 60;    // final boundary simplification
