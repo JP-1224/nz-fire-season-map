@@ -4,7 +4,8 @@ import { feature } from 'topojson-client';
 import { findPlaces, freshness, readCoordinates, sameAddress, inForce, lookup } from '../site/logic.js';
 import { compass, readWeather, turn } from '../site/conditions.js';
 import { fetchLayer } from '../scripts/fetch-layer.mjs';
-import { build, prepareConservation, preparePlaces, statusLog } from '../scripts/build.mjs';
+import { build, liveSummary, prepareConservation, preparePlaces, statusLog } from '../scripts/build.mjs';
+import { signature } from '../scripts/quick-check.mjs';
 
 const box = (x, y, w = 1) => ({ type: 'Polygon', coordinates: [[[x, y], [x, y + w], [x + w, y + w], [x + w, y], [x, y]]] });
 const ban = (properties, geometry) => ({ properties: { name: 'b', banned: [], ...properties }, geometry });
@@ -161,4 +162,22 @@ test('reads dispatch-style and plain coordinates', () => {
   near('LL(-176:33:00,-43:57:00)', -43.95, -176.55);
   for (const t of ['LL(175:15:07)', 'LL(-37:46:49.08,175:15:07.28)', 'LL(175:75:07,-37:46:49)', 'LL(0,0)', '51.5, -0.12', 'LL(garbage)']) assert.deepEqual(readCoordinates(t), { error: true }, t);
   for (const t of ['Pukekohe', '12 Main St', '15 Seddon Street, Pukekohe', 'Llandaff', 'LL Road', '1010']) assert.equal(readCoordinates(t), null, t);
+});
+test('quick check notices any change and refuses a bad reply', async () => {
+  const L = { zones: { url: 'https://x/0', fields: ['OBJECTID', 'SEASON'], minimum: 2 } };
+  const row = (OBJECTID, SEASON) => ({ attributes: { OBJECTID, SEASON } });
+  const sign = (...replies) => signature(L, { fetchFn: async () => ({ ok: true, json: async () => replies.shift() }) });
+  const base = await sign({ features: [row(1, 'Open'), row(2, 'Open')] });
+  assert.equal(await sign({ features: [row(2, 'Open'), row(1, 'Open')] }), base, 'order does not matter');
+  assert.equal(await sign({ features: [row(1, 'Open')], exceededTransferLimit: true }, { features: [row(2, 'Open')] }), base, 'pages are joined');
+  assert.notEqual(await sign({ features: [row(1, 'Open'), row(2, 'Prohibited')] }), base);
+  assert.notEqual(await sign({ features: [row(1, 'Open'), row(2, 'Open'), row(3, 'Open')] }), base);
+  await assert.rejects(sign({ features: [row(1, 'Open')] }), /expected 2/);
+  await assert.rejects(sign({ error: { message: 'nope' } }), /nope/);
+  await assert.rejects(sign({ features: [], exceededTransferLimit: true }), /cut short/);
+});
+test('live summary carries the shares and every ban, mapped or not', async () => {
+  const topo = { objects: { areas: { geometries: [{ properties: { name: 'A', banned: ['Fireworks'], start: null, end: 5 } }] } } };
+  const s = liveSummary({ version: 2, builtAt: 1, generatedAt: 1, landShare: { Open: 100 }, bans: topo, unmapped: [{ layer: 'bans', name: 'B', banned: ['Bonfire'] }, { layer: 'zones', name: 'C' }] });
+  assert.deepEqual(s.bans.map((b) => [b.name, b.fires, b.fireworks]), [['A', false, true], ['B', true, false]]);
 });

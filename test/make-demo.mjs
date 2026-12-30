@@ -2,7 +2,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import mapshaper from 'mapshaper';
-import { build } from '../scripts/build.mjs';
+import { build, liveSummary } from '../scripts/build.mjs';
 
 const world = readFileSync(new URL('../node_modules/world-atlas/countries-10m.json', import.meta.url));
 const cells = [];
@@ -24,4 +24,5 @@ bans.push({ ...land.find((f) => f.properties.x === 169 && f.properties.y === -45
 const data = { ...(await build({ zones, temporary: [], bans, conservation: [] })), demo: true };
 await mkdir(new URL('../site/data/', import.meta.url), { recursive: true });
 await writeFile(new URL('../site/data/data.json', import.meta.url), JSON.stringify(data));
+await writeFile(new URL('../site/data/live.json', import.meta.url), JSON.stringify(liveSummary(data)));
 console.log(`Demo data: ${zones.length} zones, ${bans.length} bans`);

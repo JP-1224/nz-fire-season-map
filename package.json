@@ -10,6 +10,7 @@
   },
   "scripts": {
     "update": "node scripts/update-data.mjs",
+    "watch": "node scripts/watch.mjs",
     "update:reference": "node scripts/update-reference.mjs",
     "demo": "node test/make-demo.mjs",
     "serve": "npx --yes serve site",

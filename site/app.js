@@ -260,12 +260,30 @@ async function load() {
     const next = await res.json();
     outdated = next.version !== DATA_VERSION;
     if (outdated) { data = null; layers = null; throw new Error('page and data versions differ'); }
-    if (data && next.generatedAt === data.generatedAt) return;
+    if (data && next.builtAt === data.builtAt && next.generatedAt <= data.generatedAt) return;
     const features = (t) => (t ? topojson.feature(t, t.objects.areas).features : []);
     layers = { zones: features(next.zones), temporary: features(next.temporary), bans: features(next.bans), conservation: features(next.conservation) };
     data = next;
   } catch (err) { console.error(err); } // keep what we have; the age check deals with it
   render();
+}
+
+/** Every minute: a tiny file says when FENZ was last checked, and whether the map itself needs downloading again. */
+async function check() {
+  if (data) {
+    try {
+      const res = await fetch('data/live.json', { cache: 'no-cache' });
+      const live = res.ok ? await res.json() : null;
+      if (live && live.version === DATA_VERSION && live.builtAt === data.builtAt) {
+        const was = state;
+        data.generatedAt = Math.max(data.generatedAt, live.generatedAt);
+        drawFreshness();
+        if (was !== state) render();
+        return;
+      }
+    } catch { /* fall back to the full file */ }
+  }
+  await load();
 }
 
 function pick(lat, lon, label, zoom) {
@@ -350,9 +368,9 @@ $('#locate').addEventListener('click', () => {
 });
 
 drawTowns();
-load();
-setInterval(load, 5 * 60_000);
+load().then(check);
+setInterval(check, 60_000);
 // Age and start/end times move on even when the data doesn't.
 setInterval(() => { if (data) { const was = state; drawFreshness(); if (was !== state) render(); } }, 60_000);
 setInterval(() => { render(); drawConditions(); }, 15 * 60_000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); load(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); check(); } });
