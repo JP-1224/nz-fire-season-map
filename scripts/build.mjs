@@ -1,6 +1,6 @@
 import mapshaper from 'mapshaper';
 import { SIMPLIFY_METRES } from './config.mjs';
-import { ACTIVITIES, DATA_VERSION, SEASONS, plainName } from '../site/logic.js';
+import { ACTIVITIES, DATA_VERSION, SEASONS, bansFires, bansFireworks, plainName } from '../site/logic.js';
 
 const text = (v) => (v == null ? null
   : String(v).replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim() || null);
@@ -96,7 +96,7 @@ async function landArea(features) {
 }
 
 export async function build(raw, now = Date.now()) {
-  const out = { version: DATA_VERSION, generatedAt: now, unmapped: [] };
+  const out = { version: DATA_VERSION, generatedAt: now, builtAt: now, unmapped: [] };
   const clean = {};
   const simple = {};
   for (const [name, convert] of Object.entries(shape)) {
@@ -127,6 +127,13 @@ export async function build(raw, now = Date.now()) {
     out.landShare.Restricted = (out.landShare.Restricted ?? 0) + reserved;
   }
   return out;
+}
+
+/** The headline facts, small enough to check every minute. `builtAt` says which data.json it belongs to. */
+export function liveSummary(data) {
+  const bans = [...(data.bans?.objects.areas.geometries.map((g) => g.properties) ?? []), ...data.unmapped.filter((u) => u.layer === 'bans')];
+  return { version: data.version, builtAt: data.builtAt, generatedAt: data.generatedAt, ...(data.demo && { demo: true }), landShare: data.landShare,
+    bans: bans.map((b) => ({ name: b.name, start: b.start, end: b.end, fires: bansFires(b), fireworks: bansFireworks(b) })) };
 }
 
 /** A small, diffable record of every status, committed when it changes. */

@@ -75,7 +75,13 @@ npm run update             # real data from FENZ
 npm run serve
 ```
 
-To host it elsewhere, run `npm run update:reference` weekly and `npm run update` every 30 minutes from cron and serve the `site` folder.
+### Near-live updates on your own server
+
+GitHub often runs the schedule late. On a server, run `npm run watch` every couple of minutes and serve the `site` folder.
+Each pass asks FENZ for the statuses without the shapes (a few small requests). If nothing has changed it only moves on the
+time in `site/data/live.json`; if something has, or every 30 minutes, it downloads everything and rebuilds. It also refreshes
+the weekly layers. Open pages read `live.json` once a minute, so a change shows within a few minutes of FENZ publishing it.
+KeyHub sets this up for `firecom.nz/fire-season/`.
 
 ## Data and licences
 
