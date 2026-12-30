@@ -1,5 +1,6 @@
 import { compass, readWeather, weatherUrl } from './conditions.js';
 import { ACTIVITIES, contains, DATA_VERSION, SEASONS, bansFires, bansFireworks, findPlaces, freshness, readCoordinates, sameAddress, inForce, lookup, wrapLon } from './logic.js';
+import { COMPANIES, SHADES } from './power.js';
 
 const { L, topojson } = window;
 const $ = (s) => document.querySelector(s);
@@ -17,7 +18,9 @@ const TOWNS = [['Auckland', -36.85, 174.76], ['Wellington', -41.29, 174.78], ['C
   ['Kaikōura', -42.4, 173.68, 7], ['Taupō', -38.69, 176.07, 7], ['Timaru', -44.4, 171.25, 7], ['Greymouth', -42.45, 171.21, 7],
   ['Rotorua', -38.14, 176.25, 8], ['Whanganui', -39.93, 175.05, 8], ['Blenheim', -41.51, 173.95, 8], ['Wānaka', -44.7, 169.13, 8]];
 
-let mode = location.hash === '#fireworks' ? 'fireworks' : 'season';
+const MODES = ['season', 'fireworks', 'power'];
+let mode = MODES.find((m) => location.hash === `#${m}`) ?? 'season';
+let power = null; // lines company areas, fetched the first time they're wanted
 let outdated = false;
 let data = null, layers = null, state = 'stale', picked = null, drawn = [];
 
@@ -48,9 +51,48 @@ function drawTowns() {
   }
 }
 
+function drawPower() {
+  if (!power) return;
+  const fillOpacity = map.getZoom() >= 10 ? 0.35 : 0.9;
+  drawn.push(L.geoJSON({ type: 'FeatureCollection', features: power }, { interactive: false,
+    style: (f) => ({ weight: 1.2, color: '#ffffff', fillOpacity, fillColor: SHADES[f.properties.shade] }) }).addTo(map));
+  if (picked) pin.bringToFront();
+}
+
+async function loadPower() {
+  if (power || mode !== 'power') return;
+  try {
+    const t = await remember('power', 720, () => json('power-areas.json'));
+    power = topojson.feature(t, t.objects.areas).features;
+  } catch { $('#message').textContent = "Couldn't load the lines company areas. They're all listed below."; }
+  render();
+}
+
+const outside = (href, text, className = '') => el('a', { href, className, target: '_blank', rel: 'noopener', textContent: text });
+
+function drawPowerSummary(box) {
+  box.append(el('p', { className: 'big', textContent: 'Power off?' }),
+    el('p', {}, el('b', { textContent: "This map doesn't show where the power is off. " }), 'It shows who runs the power lines. Tap your place, then check that company\u2019s own page.'),
+    el('p', {}, outside('https://sitrep.nz/outages', 'Live cuts on Sitrep'), ', for the companies that let others show them. An area with nothing there may still have cuts.'));
+}
+
+function drawPowerResult(box) {
+  box.replaceChildren();
+  if (!power) { box.hidden = true; return; }
+  const area = power.find((f) => contains(f.geometry, [picked.lon, picked.lat]));
+  const company = area && COMPANIES.find((c) => c.name === area.properties.name);
+  const body = el('div', { className: 'body' });
+  box.append(company ? banner(company.name, 'Runs the power lines here.', '#34506f') : banner('No lines company here', 'This spot is outside every area on the map.', GREY), body);
+  if (picked.label) body.append(el('h2', { textContent: picked.label }));
+  if (company) body.append(outside(company.url, `Check ${company.name} for power cuts`, 'go'));
+  body.append(el('p', { className: 'quiet', textContent: 'Boundaries are approximate. Near an edge, check the company next door too.' }),
+    el('p', {}, el('b', { textContent: 'In an emergency, call 111.' })));
+}
+
 function drawAreas() {
   drawn.forEach((l) => l.remove());
   drawn = [];
+  if (mode === 'power') { drawPower(); return; }
   if (!layers) return;
   const fillOpacity = map.getZoom() >= 10 ? 0.45 : 1;
   const add = (features, style) => drawn.push(L.geoJSON({ type: 'FeatureCollection', features }, {
@@ -79,6 +121,7 @@ const keyRow = (colour, label, value, dash) => {
 function drawSummary() {
   const box = $('#summary');
   box.replaceChildren();
+  if (mode === 'power') { drawPowerSummary(box); return; }
   if (!data) return;
   if (stale()) {
     box.append(el('p', { className: 'big', textContent: 'Status unknown' }),
@@ -107,6 +150,11 @@ function drawSummary() {
 function drawList() {
   const box = $('#list > div');
   box.replaceChildren();
+  $('#list summary').textContent = mode === 'power' ? 'All lines companies' : 'All areas';
+  if (mode === 'power') {
+    box.append(el('ul', { className: 'companies' }, ...COMPANIES.toSorted((a, b) => a.name.localeCompare(b.name, 'en-NZ')).map((c) => el('li', {}, outside(c.url, c.name)))));
+    return;
+  }
   if (!layers || stale()) return;
   const groups = new Map();
   const put = (group, line) => groups.set(group, [...(groups.get(group) ?? []), line]);
@@ -153,8 +201,8 @@ const reserves = () => remember('reserves', 720, async () => {
 async function drawConditions() {
   const box = $('#conditions');
   const spot = picked;
-  box.hidden = !spot;
-  if (!spot) return;
+  box.hidden = !spot || mode === 'power';
+  if (box.hidden) return;
   const rows = el('dl');
   const place = `${spot.lat.toFixed(3)},${spot.lon.toFixed(3)}`;
   const slot = (label) => { const dd = el('dd', { textContent: 'Loading' }); rows.append(el('dt', { textContent: label }), dd); return dd; };
@@ -200,8 +248,9 @@ $('#reserves').addEventListener('change', async (e) => {
 
 function drawResult() {
   const box = $('#result');
-  box.hidden = !picked || !layers;
+  box.hidden = !picked || !(layers || mode === 'power');
   if (box.hidden) return;
+  if (mode === 'power') { drawPowerResult(box); return; }
   const r = lookup(layers, picked.lat, picked.lon, Date.now());
   const body = el('div', { className: 'body' });
   box.replaceChildren();
@@ -240,7 +289,8 @@ function drawFreshness() {
   const alert = $('#alert');
   state = data ? freshness(data.generatedAt, Date.now()) : 'stale';
   $('#updated').textContent = data ? `Checked with FENZ ${ago(data.generatedAt)}` : 'No data loaded';
-  const text = outdated ? 'This page is out of date. Close it and open it again in a few minutes.' : !data ? 'Fire season data could not be loaded. Check checkitsalright.nz.'
+  if (mode === 'power') $('#updated').textContent = 'Lines company areas';
+  const text = mode === 'power' && !data?.demo && !outdated ? '' : outdated ? 'This page is out of date. Close it and open it again in a few minutes.' : !data ? 'Fire season data could not be loaded. Check checkitsalright.nz.'
     : data.demo ? 'DEMO: made-up boundaries and statuses. Do not use.'
     : state === 'stale' ? `Updates have stopped. Last checked ${when(data.generatedAt)}, so statuses are hidden.`
     : state === 'late' ? 'Updates are running late. Recent changes may be missing.' : '';
@@ -250,6 +300,8 @@ function drawFreshness() {
 
 function render() {
   document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+  for (const s of ['#notify', '#overlay']) $(s).hidden = mode === 'power';
+  if (mode === 'power') { reserveLayer?.remove(); reserveLayer = null; $('#reserves').checked = false; }
   drawFreshness(); drawSummary(); drawAreas(); drawList(); drawResult();
 }
 
@@ -293,7 +345,7 @@ function pick(lat, lon, label, zoom) {
   $('#message').textContent = '';
   drawResult();
   drawConditions();
-  if (layers) $('#result').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  if (layers || power) $('#result').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 
 map.on('click', (e) => pick(e.latlng.lat, e.latlng.lng));
@@ -304,8 +356,10 @@ map.on('zoomend', () => {
 });
 document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => {
   mode = b.dataset.mode;
-  history.replaceState(null, '', mode === 'fireworks' ? '#fireworks' : location.pathname + location.search);
+  history.replaceState(null, '', mode === 'season' ? location.pathname + location.search : `#${mode}`);
   render();
+  drawConditions();
+  loadPower();
 }));
 
 let places = null;
@@ -369,6 +423,7 @@ $('#locate').addEventListener('click', () => {
 
 drawTowns();
 load().then(check);
+loadPower();
 setInterval(check, 60_000);
 // Age and start/end times move on even when the data doesn't.
 setInterval(() => { if (data) { const was = state; drawFreshness(); if (was !== state) render(); } }, 60_000);

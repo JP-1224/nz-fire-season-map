@@ -43,8 +43,8 @@ jobs:
       - name: Stamp files so browsers never mix old scripts with new ones
         run: |
           sed -i -E "s/(app\\.js|style\\.css)\"/\\1?v=${GITHUB_SHA::8}\"/" site/index.html
-          sed -i -E "s#'./(logic|conditions).js'#'./\\1.js?v=${GITHUB_SHA::8}'#" site/app.js
-          grep -q "app.js?v=" site/index.html && grep -q "conditions.js?v=" site/app.js && grep -q "logic.js?v=" site/app.js
+          sed -i -E "s#'./(logic|conditions|power).js'#'./\\1.js?v=${GITHUB_SHA::8}'#" site/app.js
+          grep -q "app.js?v=" site/index.html && grep -q "conditions.js?v=" site/app.js && grep -q "logic.js?v=" site/app.js && grep -q "power.js?v=" site/app.js
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }
       - uses: actions/deploy-pages@v4
