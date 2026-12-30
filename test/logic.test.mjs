@@ -181,3 +181,16 @@ test('live summary carries the shares and every ban, mapped or not', async () =>
   const s = liveSummary({ version: 2, builtAt: 1, generatedAt: 1, landShare: { Open: 100 }, bans: topo, unmapped: [{ layer: 'bans', name: 'B', banned: ['Bonfire'] }, { layer: 'zones', name: 'C' }] });
   assert.deepEqual(s.bans.map((b) => [b.name, b.fires, b.fireworks]), [['A', false, true], ['B', true, false]]);
 });
+test('a town uses its own locality or central suburb, once, even across councils', async () => {
+  const f = (name, major_name, territorial_authority, x, y, w = 0.02) => ({ type: 'Feature', properties: { name, major_name, territorial_authority }, geometry: box(x, y, w) });
+  const both = 'Auckland, Waikato District';
+  const places = await preparePlaces([f('Pukekohe', 'Pukekohe', both, 174.89, -37.21), f('Patumāhoe', 'Pukekohe', 'Auckland', 174.82, -37.19), f('Kingseat', 'Pukekohe', 'Auckland', 174.8, -37.14),
+    f('Hamilton Central', 'Hamilton', 'Hamilton City', 175.28, -37.79), f('Chartwell', 'Hamilton', 'Hamilton City', 175.2, -37.7), f('Rototuna', 'Hamilton', 'Hamilton City', 175.22, -37.72),
+    f('Hutt Central', 'Lower Hutt', 'Lower Hutt City', 174.9, -41.21), f('Petone', 'Lower Hutt', 'Lower Hutt City', 174.87, -41.23),
+    f('Auckland Central', 'Auckland', 'Auckland', 174.76, -36.85), f('Bombay', 'Auckland', both, 174.99, -37.19)]);
+  for (const [q, x, y] of [['pukekohe', 174.89, -37.21], ['hamilton', 175.28, -37.79], ['lower hutt', 174.9, -41.21], ['auckland', 174.76, -36.85]]) {
+    const found = findPlaces(places, q);
+    assert.equal(found.length, 1, q);
+    assert.ok(found[0][3] >= x && found[0][3] <= x + 0.02 && found[0][2] >= y && found[0][2] <= y + 0.02, `${q} is at ${found[0].slice(2)}`);
+  }
+});

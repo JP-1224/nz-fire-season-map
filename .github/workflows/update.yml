@@ -31,8 +31,8 @@ jobs:
         id: reference
         with:
           path: cache
-          key: reference-v2-${{ steps.week.outputs.id }}
-          restore-keys: reference-v2-
+          key: reference-v3-${{ steps.week.outputs.id }}
+          restore-keys: reference-v3-
       - if: steps.reference.outputs.cache-hit != 'true'
         run: npm run update:reference
       - run: npm run update

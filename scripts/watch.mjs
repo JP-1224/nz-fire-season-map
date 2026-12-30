@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { DATA_VERSION } from '../site/logic.js';
-import { LAYERS } from './config.mjs';
+import { LAYERS, PLACES_CACHE } from './config.mjs';
 import { writeWhole } from './files.mjs';
 import { signature } from './quick-check.mjs';
 
@@ -19,7 +19,7 @@ const run = (script) => {
 };
 const age = (file) => stat(new URL(file, root)).then((s) => Date.now() - s.mtimeMs, () => Infinity);
 
-if (Math.max(await age('cache/conservation.json'), await age('cache/places.json')) > WEEK) run('update-reference.mjs');
+if (Math.max(await age('cache/conservation.json'), await age(`cache/${PLACES_CACHE}.json`)) > WEEK) run('update-reference.mjs');
 
 const started = Date.now(); // the answer is at least this fresh
 const now = await signature(LAYERS);
