@@ -1,6 +1,6 @@
 import { compass, readWeather, weatherUrl } from './conditions.js';
 import { ACTIVITIES, contains, DATA_VERSION, SEASONS, bansFires, bansFireworks, findPlaces, freshness, readCoordinates, sameAddress, inForce, lookup, wrapLon } from './logic.js';
-import { COMPANIES, SHADES } from './power.js';
+import { COMPANIES, SHADES, companyAt } from './power.js';
 
 const { L, topojson } = window;
 const $ = (s) => document.querySelector(s);
@@ -79,10 +79,10 @@ function drawPowerSummary(box) {
 function drawPowerResult(box) {
   box.replaceChildren();
   if (!power) { box.hidden = true; return; }
-  const area = power.find((f) => contains(f.geometry, [picked.lon, picked.lat]));
-  const company = area && COMPANIES.find((c) => c.name === area.properties.name);
+  const found = companyAt(power, [picked.lon, picked.lat]);
+  const company = found && COMPANIES.find((c) => c.name === found.name);
   const body = el('div', { className: 'body' });
-  box.append(company ? banner(company.name, 'Runs the power lines here.', '#34506f') : banner('No lines company here', 'This spot is outside every area on the map.', GREY), body);
+  box.append(company ? banner(company.name, found.near ? 'The closest lines company to this spot.' : 'Runs the power lines here.', '#34506f') : banner('No lines company listed here', 'Some islands have their own power supply.', GREY), body);
   if (picked.label) body.append(el('h2', { textContent: picked.label }));
   if (company) body.append(outside(company.url, `Check ${company.name} for power cuts`, 'go'));
   body.append(el('p', { className: 'quiet', textContent: 'Boundaries are approximate. Near an edge, check the company next door too.' }),

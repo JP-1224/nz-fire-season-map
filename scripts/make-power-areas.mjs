@@ -9,9 +9,12 @@ import { neighbors } from 'topojson-client';
 import { COMPANIES, SHADES, companyFor } from '../site/power.js';
 import { toTopology } from './build.mjs';
 
+// Their own power supplies, with no lines company named in the data.
+const NO_COMPANY = /^(Great Barrier|Little Barrier|Stewart) Island$/;
+
 export async function powerAreas(collection) {
   const unknown = [];
-  const features = collection.features.filter((f) => f.geometry?.coordinates?.length).flatMap((f) => {
+  const features = collection.features.filter((f) => f.geometry?.coordinates?.length && !NO_COMPANY.test(f.properties.Region ?? '')).flatMap((f) => {
     const name = companyFor(f.properties);
     if (!name) unknown.push(JSON.stringify(f.properties));
     return name ? [{ type: 'Feature', properties: { name }, geometry: f.geometry }] : [];
