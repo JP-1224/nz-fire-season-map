@@ -36,6 +36,12 @@ Search takes a suburb or town, a street address, or coordinates: `LL(175:15:07.2
 `-37.7803, 175.2520`. Coordinates are read in the browser and never sent to the address service. The weather request uses
 the location rounded to about 1 km, and street map tiles show OpenStreetMap roughly which area is being viewed.
 
+## Power
+
+The Power view shows which lines company runs each area and links to its own page about power cuts. It doesn't show where the
+power is off: most companies don't allow their outage data to be reused. Areas come from the Electricity Authority's network
+reporting regions (CC BY 4.0). `scripts/make-power-areas.mjs` says how to refresh them. Links are in `site/power.js`.
+
 ## Conditions here
 
 Checking a place also shows wind, forecast wind changes, humidity, recent rain and whether it is

@@ -6,6 +6,9 @@ import { compass, readWeather, turn } from '../site/conditions.js';
 import { fetchLayer } from '../scripts/fetch-layer.mjs';
 import { build, liveSummary, prepareConservation, preparePlaces, statusLog } from '../scripts/build.mjs';
 import { signature } from '../scripts/quick-check.mjs';
+import { powerAreas } from '../scripts/make-power-areas.mjs';
+import { readFileSync } from 'node:fs';
+import { COMPANIES, companyAt, companyFor } from '../site/power.js';
 
 const box = (x, y, w = 1) => ({ type: 'Polygon', coordinates: [[[x, y], [x, y + w], [x + w, y + w], [x + w, y], [x, y]]] });
 const ban = (properties, geometry) => ({ properties: { name: 'b', banned: [], ...properties }, geometry });
@@ -193,4 +196,30 @@ test('a town uses its own locality or central suburb, once, even across councils
     assert.equal(found.length, 1, q);
     assert.ok(found[0][3] >= x && found[0][3] <= x + 0.02 && found[0][2] >= y && found[0][2] <= y + 0.02, `${q} is at ${found[0].slice(2)}`);
   }
+});
+test('each area name finds its one lines company', () => {
+  const is = (v, want) => assert.equal(companyFor({ id: 3, name: v }), want, v);
+  is('Auckland (Vector)', 'Vector'); is('Eastland (Eastland Network)', 'Firstlight Network'); is('Waipa (Waipa Networks)', 'Waipā Networks');
+  is('King Country (The Lines Company)', 'The Lines Company'); is('Southland (The Power Company)', 'PowerNet'); is('Taranaki (Powerco)', 'Powerco');
+  is('Ashburton (Electricity Ashburton)', 'EA Networks'); is('Waitaki (Network Waitaki)', 'Network Waitaki'); is('Wellington (Wellington Electricity)', 'Wellington Electricity');
+  is('Marlborough (Marlborough Lines)', 'Marlborough Lines'); is('Otago (OtagoNet JV)', 'PowerNet'); is('Nowhere', null);
+  for (const c of COMPANIES) { is(`Area (${c.name})`, c.name); assert.match(c.url, /^https:\/\//); }
+});
+test('areas of one company join up, and neighbours get different shades', async () => {
+  const at = (name, x) => ({ type: 'Feature', properties: { name }, geometry: box(x, -38) });
+  const t = await powerAreas({ features: [at('A (Vector)', 174), at('B (Vector)', 175), at('C (Powerco)', 176)] });
+  const got = t.objects.areas.geometries.map((g) => g.properties);
+  assert.deepEqual(got.map((g) => g.name).sort(), ['Powerco', 'Vector']);
+  assert.notEqual(got[0].shade, got[1].shade);
+  await assert.rejects(powerAreas({ features: [at('Mystery', 174)] }), /No single company/);
+});
+test('real places find their lines company, coast and close islands included', () => {
+  const t = JSON.parse(readFileSync(new URL('../site/power-areas.json', import.meta.url), 'utf8'));
+  const areas = feature(t, t.objects.areas).features;
+  assert.deepEqual(areas.map((a) => a.properties.name).sort(), COMPANIES.map((c) => c.name).sort());
+  const is = (lat, lon, name, near = false) => assert.deepEqual(companyAt(areas, [lon, lat]), name && { name, near }, `${lat}, ${lon}`);
+  is(-37.2009, 174.901, 'Counties Energy'); is(-37.065, 174.943, 'Vector'); is(-38.008, 175.325, 'Waipā Networks');
+  is(-41.273, 173.284, 'Network Tasman'); is(-42.117, 171.863, 'Westpower'); is(-46.412, 168.35, 'PowerNet');
+  is(-46.6, 168.33, 'PowerNet', true); is(-36.42, 174.85, 'Vector', true); is(-37.58, 176.07, 'Powerco', true);
+  is(-46.898, 168.128, null); is(-36.24, 175.47, null); // Stewart and Great Barrier have their own supply
 });
