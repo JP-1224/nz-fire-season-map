@@ -24,8 +24,8 @@ export function findPlaces(places, query) {
   return [...new Map(hits.map((h) => [`${h[0]}|${h[1]}`, h])).values()];
 }
 
-/** Phones and other maps use curly quotes and look-alike signs. */
-const plainMarks = (s) => s.replace(/[º˚]/g, '°').replace(/[\u2018\u2019′]/g, "'").replace(/[\u201c\u201d″]|''/g, '"').replace(/[−–]/g, '-');
+/** Phones and other maps use curly quotes and look-alike signs, and some put a space after the minus: "- 37.78". */
+const plainMarks = (s) => s.replace(/[º˚]/g, '°').replace(/[\u2018\u2019′]/g, "'").replace(/[\u201c\u201d″]|''/g, '"').replace(/[−–]/g, '-').replace(/(^|[\s,;(:])-\s+(?=\d)/g, '$1-');
 
 /** Two angles with no comma: split at the N/S/E/W letters, or halve the numbers. "38° 03.201'S 176° 27.280'E" */
 function splitPair(s) {
@@ -65,6 +65,9 @@ export function readCoordinates(typed) {
   if (isLat(a) && isLon(b) && !isLL) return { lat: a.value, lon: b.value };
   return { error: true };
 }
+
+/** A point as LL(longitude,latitude) in decimal degrees, to about 10 cm. The Chathams go back to minus. */
+export const writeLL = (lat, lon) => `LL(${(lon > 180 ? lon - 360 : lon).toFixed(6)},${lat.toFixed(6)})`;
 
 export const SEASONS = {
   Prohibited: { rank: 4, colour: '#c5301f', label: 'Prohibited', meaning: 'Total ban on lighting fires in the open. FENZ exempts a few fire types.' },

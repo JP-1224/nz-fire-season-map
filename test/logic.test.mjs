@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { feature } from 'topojson-client';
-import { findPlaces, freshness, readCoordinates, sameAddress, inForce, lookup } from '../site/logic.js';
+import { findPlaces, freshness, readCoordinates, writeLL, sameAddress, inForce, lookup } from '../site/logic.js';
 import { compass, readWeather, turn } from '../site/conditions.js';
 import { fetchLayer } from '../scripts/fetch-layer.mjs';
 import { build, liveSummary, prepareConservation, preparePlaces, statusLog } from '../scripts/build.mjs';
@@ -166,7 +166,7 @@ test('reads dispatch-style and plain coordinates', () => {
   near('LL(-176:33:00,-43:57:00)', -43.95, -176.55);
   for (const t of ["38° 03.201'S 176° 27.280'E", "38° 03.201'S, 176° 27.280'E", "38°03.201'S176°27.280'E", '38° 03.201’ S 176° 27.280’ E', '38º 03.201′S 176º 27.280′E',
     "S38° 03.201' E176° 27.280'", 'S 38 03.201 E 176 27.280', '38 03.201 S 176 27.280 E', '-38 03.201 176 27.280', "176° 27.280'E 38° 03.201'S", `38°03'12.06"S 176°27'16.8"E`,
-    `38°03'12.06''S 176°27'16.8''E`, '38° 03’ 12.06” S 176° 27’ 16.8” E', '−38.05335 176.454667', '38.05335S 176.454667E', '38.05335° S 176.454667° E']) near(t, -38.05335, 176.4546667);
+    `38°03'12.06''S 176°27'16.8''E`, '38° 03’ 12.06” S 176° 27’ 16.8” E', '−38.05335 176.454667', '- 38.05335, 176.454667', '- 38.05335 176.454667', '176.454667, - 38.05335', '176.454667 - 38.05335', '– 38 03.201 176 27.280', 'LL(176:27:16.8, - 38:03:12.06)', '38.05335S 176.454667E', '38.05335° S 176.454667° E']) near(t, -38.05335, 176.4546667);
   for (const t of ["38° 73.201'S 176° 27.280'E", "38° 03.201'N 176° 27.280'E", "38° 03.201'S 38° 03.201'S"]) assert.deepEqual(readCoordinates(t), { error: true }, t);
   for (const t of ['LL(175:15:07)', 'LL(-37:46:49.08,175:15:07.28)', 'LL(175:75:07,-37:46:49)', 'LL(0,0)', '51.5, -0.12', 'LL(garbage)']) assert.deepEqual(readCoordinates(t), { error: true }, t);
   for (const t of ['Pukekohe', '12 Main St', '15 Seddon Street, Pukekohe', 'Llandaff', 'LL Road', '1010', '12 34 56 78', '5 E', '027 123 4567']) assert.equal(readCoordinates(t), null, t);
@@ -231,4 +231,10 @@ test('real places find their lines company, coast and close islands included', (
 test('the version is a short commit and its time, or nothing', () => {
   assert.deepEqual(readVersion(`d45890c${'0'.repeat(33)} 1798723272\n`), { commit: 'd45890c', at: 1798723272000 });
   for (const t of ['', 'fatal: not a git repository', 'd45890c 1798723272']) assert.equal(readVersion(t), null, t);
+});
+test('a point is written as LL() in decimal degrees and reads back the same', () => {
+  const p = readCoordinates("38° 03.201'S 176° 27.280'E");
+  assert.equal(writeLL(p.lat, p.lon), 'LL(176.454667,-38.053350)');
+  assert.equal(writeLL(-43.95, 183.45), 'LL(-176.550000,-43.950000)');
+  for (const [lat, lon] of [[-38.05335, 176.454667], [-43.95, -176.55]]) assert.deepEqual(readCoordinates(writeLL(lat, lon)), { lat, lon });
 });
