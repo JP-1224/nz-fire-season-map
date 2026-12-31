@@ -425,7 +425,17 @@ drawTowns();
 load().then(check);
 loadPower();
 setInterval(check, 60_000);
+
+async function showVersion() {
+  try {
+    const v = await fetch('data/version.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null));
+    if (!v?.commit || !v.at) return;
+    $('#version').textContent = `Version ${v.commit}, updated ${when(v.at)}`;
+    $('#version').hidden = false;
+  } catch { /* the page works without it */ }
+}
+showVersion();
 // Age and start/end times move on even when the data doesn't.
 setInterval(() => { if (data) { const was = state; drawFreshness(); if (was !== state) render(); } }, 60_000);
 setInterval(() => { render(); drawConditions(); }, 15 * 60_000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); check(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); check(); showVersion(); } });

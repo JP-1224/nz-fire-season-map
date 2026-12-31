@@ -3,6 +3,7 @@ import { LAYERS, PLACES_CACHE } from './config.mjs';
 import { fetchLayer } from './fetch-layer.mjs';
 import { build, liveSummary, statusLog, toTopology } from './build.mjs';
 import { writeWhole } from './files.mjs';
+import { writeVersion } from './version.mjs';
 
 const root = new URL('../', import.meta.url);
 const started = Date.now(); // the data is at least this fresh
@@ -17,6 +18,7 @@ if (!raw.conservation.length) throw new Error('conservation land is empty');
 const data = await build(raw, started);
 const json = JSON.stringify(data);
 await mkdir(new URL('site/data/', root), { recursive: true });
+await writeVersion();
 await writeWhole(new URL('site/data/conservation.json', root), JSON.stringify(await toTopology(raw.conservation)));
 await copyFile(new URL(`cache/${PLACES_CACHE}.json`, root), new URL('site/data/places.json', root));
 await writeWhole(new URL('site/data/data.json', root), json);
