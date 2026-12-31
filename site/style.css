@@ -80,3 +80,5 @@ summary { min-height: 36px; cursor: pointer; font-weight: 600; align-content: ce
 .go { display: block; background: var(--ink); color: var(--bg); border-radius: 6px; padding: 12px 14px; margin: 0 0 12px; font-weight: 650; text-decoration: none; }
 .companies { list-style: none; padding: 0; margin: 8px 0; }
 .companies a { display: block; padding: 8px 0; }
+.ll { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; }
+.ll span { overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }

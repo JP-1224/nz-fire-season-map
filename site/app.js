@@ -1,5 +1,5 @@
 import { compass, readWeather, weatherUrl } from './conditions.js';
-import { ACTIVITIES, contains, DATA_VERSION, SEASONS, bansFires, bansFireworks, findPlaces, freshness, readCoordinates, sameAddress, inForce, lookup, wrapLon } from './logic.js';
+import { ACTIVITIES, contains, DATA_VERSION, SEASONS, bansFires, bansFireworks, findPlaces, freshness, readCoordinates, sameAddress, inForce, lookup, wrapLon, writeLL } from './logic.js';
 import { COMPANIES, SHADES, companyAt } from './power.js';
 
 const { L, topojson } = window;
@@ -76,6 +76,17 @@ function drawPowerSummary(box) {
     el('p', {}, outside('https://sitrep.nz/outages', 'Live cuts on Sitrep'), ', for the companies that let others show them. An area with nothing there may still have cuts.'));
 }
 
+function copyLL() {
+  const text = writeLL(picked.lat, picked.lon);
+  const code = el('span', { textContent: text });
+  const button = el('button', { type: 'button', textContent: 'Copy', ariaLabel: `Copy ${text}`, onclick: async () => {
+    try { await navigator.clipboard.writeText(text); button.textContent = 'Copied'; }
+    catch { getSelection().selectAllChildren(code); button.textContent = 'Selected'; } // not allowed to copy, so leave it ready to
+    setTimeout(() => { button.textContent = 'Copy'; }, 2000);
+  } });
+  return el('div', { className: 'll' }, code, button);
+}
+
 function drawPowerResult(box) {
   box.replaceChildren();
   if (!power) { box.hidden = true; return; }
@@ -84,6 +95,7 @@ function drawPowerResult(box) {
   const body = el('div', { className: 'body' });
   box.append(company ? banner(company.name, found.near ? 'The closest lines company to this spot.' : 'Runs the power lines here.', '#34506f') : banner('No lines company listed here', 'Some islands have their own power supply.', GREY), body);
   if (picked.label) body.append(el('h2', { textContent: picked.label }));
+  body.append(copyLL());
   if (company) body.append(outside(company.url, `Check ${company.name} for power cuts`, 'go'));
   body.append(el('p', { className: 'quiet', textContent: 'Boundaries are approximate. Near an edge, check the company next door too.' }),
     el('p', {}, el('b', { textContent: 'In an emergency, call 111.' })));
@@ -279,6 +291,7 @@ function drawResult() {
     }
     for (const t of r.temporary) body.append(el('p', { textContent: `Temporary zone: ${t.name}, ${SEASONS[t.season].label.toLowerCase()}${t.end ? ` until ${when(t.end)}` : ''}.` }));
   }
+  body.prepend(copyLL());
   const place = [picked.label, r.zones.map((z) => [z.name, z.district].filter(Boolean).join(', ')).join(' / ')].filter(Boolean);
   if (place.length) body.prepend(el('h2', { textContent: place[0] }), ...place.slice(1).map((p) => el('p', { className: 'quiet', textContent: `Zone: ${p}` })));
   body.append(el('p', {}, el('a', { href: 'https://www.checkitsalright.nz/', textContent: 'Confirm or get a permit at checkitsalright.nz' })));
