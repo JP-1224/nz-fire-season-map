@@ -6,6 +6,7 @@ import { compass, readWeather, turn } from '../site/conditions.js';
 import { fetchLayer } from '../scripts/fetch-layer.mjs';
 import { build, liveSummary, prepareConservation, preparePlaces, statusLog } from '../scripts/build.mjs';
 import { signature } from '../scripts/quick-check.mjs';
+import { readVersion } from '../scripts/version.mjs';
 import { powerAreas } from '../scripts/make-power-areas.mjs';
 import { readFileSync } from 'node:fs';
 import { COMPANIES, companyAt, companyFor } from '../site/power.js';
@@ -226,4 +227,8 @@ test('real places find their lines company, coast and close islands included', (
   is(-41.273, 173.284, 'Network Tasman'); is(-42.117, 171.863, 'Westpower'); is(-46.412, 168.35, 'PowerNet');
   is(-46.6, 168.33, 'PowerNet', true); is(-36.42, 174.85, 'Vector', true); is(-37.58, 176.07, 'Powerco', true);
   is(-46.898, 168.128, null); is(-36.24, 175.47, null); // Stewart and Great Barrier have their own supply
+});
+test('the version is a short commit and its time, or nothing', () => {
+  assert.deepEqual(readVersion(`d45890c${'0'.repeat(33)} 1798723272\n`), { commit: 'd45890c', at: 1798723272000 });
+  for (const t of ['', 'fatal: not a git repository', 'd45890c 1798723272']) assert.equal(readVersion(t), null, t);
 });
