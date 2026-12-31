@@ -389,7 +389,7 @@ $('#search').addEventListener('submit', async (e) => {
   drawResult();
   drawConditions();
   if (point) {
-    if (point.error) $('#message').textContent = "Those coordinates don't look right for New Zealand. Use LL(175:15:07.28,-37:46:49.08) or -37.7803, 175.2520.";
+    if (point.error) $('#message').textContent = "Those coordinates don't look right for New Zealand. Use -37.7803, 175.2520 or 37° 46.818'S 175° 15.121'E or LL(175:15:07.28,-37:46:49.08).";
     else pick(point.lat, point.lon, `${point.lat.toFixed(5)}, ${point.lon.toFixed(5)}`, 14);
     button.disabled = false;
     return;

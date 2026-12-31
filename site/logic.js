@@ -24,23 +24,38 @@ export function findPlaces(places, query) {
   return [...new Map(hits.map((h) => [`${h[0]}|${h[1]}`, h])).values()];
 }
 
-const angle = (s) => {
-  const m = /^([+-]?)(\d+(?:\.\d+)?)(?:[:°\s]+(\d+(?:\.\d+)?))?(?:[:'′\s]+(\d+(?:\.\d+)?))?[°'"′″\s]*([NSEW]?)$/i.exec(s.trim());
+/** Phones and other maps use curly quotes and look-alike signs. */
+const plainMarks = (s) => s.replace(/[º˚]/g, '°').replace(/[\u2018\u2019′]/g, "'").replace(/[\u201c\u201d″]|''/g, '"').replace(/[−–]/g, '-');
+
+/** Two angles with no comma: split at the N/S/E/W letters, or halve the numbers. "38° 03.201'S 176° 27.280'E" */
+function splitPair(s) {
+  const lettered = /^([^NSEW]+[NSEW])\s*([^NSEW]+[NSEW])$/i.exec(s) ?? /^([NSEW][^NSEW]+)([NSEW][^NSEW]+)$/i.exec(s);
+  if (lettered) return lettered.slice(1);
+  const words = s.split(/\s+/);
+  const half = words.length / 2;
+  return half === 1 || (Number.isInteger(half) && half <= 3 && /^[+-]|°/.test(s)) ? [words.slice(0, half).join(' '), words.slice(half).join(' ')] : words;
+}
+
+const angle = (text) => {
+  const s = text.trim().replace(/^([NSEW])\s*(.+)$/i, '$2$1'); // S38 03.201 is 38 03.201S
+  const m = /^([+-]?)(\d+(?:\.\d+)?)(?:[:°\s]+(\d+(?:\.\d+)?))?(?:[:'′\s]+(\d+(?:\.\d+)?))?[°'"′″\s]*([NSEW]?)$/i.exec(s);
   if (!m || +(m[3] ?? 0) >= 60 || +(m[4] ?? 0) >= 60) return null;
   const size = +m[2] + (m[3] ?? 0) / 60 + (m[4] ?? 0) / 3600;
   return { value: m[1] === '-' || /[SW]/i.test(m[5]) ? -size : size, axis: /[NS]/i.test(m[5]) ? 'lat' : /[EW]/i.test(m[5]) ? 'lon' : null };
 };
 /**
- * Reads LL(175:15:07.2828,-37:46:49.0800), longitude first, and plain pairs such as "-37.78, 175.25" in either order.
+ * Reads LL(175:15:07.2828,-37:46:49.0800), longitude first, and pairs such as "-37.78, 175.25" or
+ * "38° 03.201'S 176° 27.280'E" in either order.
  * Returns null if the text isn't coordinates, { error } if it is but can't be used, otherwise { lat, lon }.
  */
-export function readCoordinates(text) {
+export function readCoordinates(typed) {
+  const text = plainMarks(typed);
   const wrapped = /^\s*LL\s*\(?(.*?)\)?\s*$/i.exec(text);
   const isLL = wrapped && /^\s*LL\s*[(\d+-]/i.test(text);
   const body = isLL ? wrapped[1] : text;
   if (!isLL && !/^[\d\s.,:;+\-°'"′″NSEW]+$/i.test(body)) return null;
   let parts = body.split(/[,;]/);
-  if (parts.length === 1) parts = body.trim().split(/\s+/);
+  if (parts.length === 1) parts = splitPair(body.trim());
   if (parts.length !== 2) return isLL ? { error: true } : null;
   const [a, b] = parts.map(angle);
   if (!a || !b) return isLL || parts.every((p) => /\d[:.]\d/.test(p)) ? { error: true } : null;
